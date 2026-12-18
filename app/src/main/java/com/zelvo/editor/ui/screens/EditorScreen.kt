@@ -183,7 +183,8 @@ fun EditorScreen(
     }
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) {
-            val file = File(context.cacheDir, "voiceover-${System.currentTimeMillis()}.m4a")
+            val voiceDirectory = File(context.filesDir, "voiceovers").apply { mkdirs() }
+            val file = File(voiceDirectory, "voiceover-${System.currentTimeMillis()}.m4a")
             runCatching {
                 recorder = MediaRecorder().apply {
                     setAudioSource(MediaRecorder.AudioSource.MIC)

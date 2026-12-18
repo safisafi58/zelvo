@@ -99,7 +99,8 @@ fun SyncedTimelineEditor(
             .pointerInput(duration) {
                 awaitEachGesture {
                     var previousDistance = 0f
-                    do {
+                    var gestureActive = true
+                    while (gestureActive) {
                         val event = awaitPointerEvent()
                         val pressed = event.changes.filter { it.pressed }
                         if (pressed.size >= 2) {
@@ -119,7 +120,8 @@ fun SyncedTimelineEditor(
                             previousDistance = distance
                             event.changes.forEach { it.consume() }
                         } else previousDistance = 0f
-                    } while (event.changes.any { it.pressed })
+                        gestureActive = event.changes.any { it.pressed }
+                    }
                 }
             }.onSizeChanged { viewportPx = it.width }) {
             Row(Modifier.fillMaxSize().horizontalScroll(scroll)) {

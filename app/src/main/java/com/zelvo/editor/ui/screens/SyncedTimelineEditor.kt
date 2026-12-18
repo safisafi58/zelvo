@@ -46,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.geometry.Offset
 import com.zelvo.editor.data.model.TimelineClip
 import com.zelvo.editor.data.model.ClipTransition
+import com.zelvo.editor.data.model.ClipTransition
 import com.zelvo.editor.data.model.TrackKind
 import com.zelvo.editor.ui.components.ZelvoText
 import com.zelvo.editor.ui.components.ZelvoIcon
@@ -140,7 +141,7 @@ fun SyncedTimelineEditor(
                 Column(Modifier.width(contentWidth)) {
                     TimelineRulerCanvas(duration, timelineState.pixelsPerSecond, Modifier.fillMaxWidth().height(30.dp))
                     Box(Modifier.fillMaxWidth().height(48.dp)) {
-                        TimelineLaneRow("VIDEO", video, selectedId, Accent, timelineState.pixelsPerSecond, 48.dp, onSelect, onTrim, onSeek, onMove)
+                        TimelineLaneRow("VIDEO", video, selectedId, Accent, timelineState.pixelsPerSecond, 48.dp, onSelect, onTrim, onSeek, onMove, transitions, onJunction)
                         video.zipWithNext().forEach { (left, right) ->
                             val transition = transitions.firstOrNull { it.leftClipId == left.id && it.rightClipId == right.id }
                             val junctionX = with(density) { (left.endOnTimelineMs * timelineState.pixelsPerSecond / 1000f).toDp() } - 13.dp
@@ -161,10 +162,10 @@ fun SyncedTimelineEditor(
                             }
                         }
                     }
-                    TimelineLaneRow("TEXT", texts, selectedId, TrackText, timelineState.pixelsPerSecond, 22.dp, onSelect, onTrim, onSeek, onMove)
-                    TimelineLaneRow("STICKERS", stickers, selectedId, TrackSticker, timelineState.pixelsPerSecond, 22.dp, onSelect, onTrim, onSeek, onMove)
-                    TimelineLaneRow("MUSIC", audio, selectedId, TrackMusic, timelineState.pixelsPerSecond, 25.dp, onSelect, onTrim, onSeek, onMove)
-                    TimelineLaneRow("VOICE-OVER", voice, selectedId, TrackVoice, timelineState.pixelsPerSecond, 25.dp, onSelect, onTrim, onSeek, onMove)
+                    TimelineLaneRow("TEXT", texts, selectedId, TrackText, timelineState.pixelsPerSecond, 22.dp, onSelect, onTrim, onSeek, onMove, emptyList(), onJunction)
+                    TimelineLaneRow("STICKERS", stickers, selectedId, TrackSticker, timelineState.pixelsPerSecond, 22.dp, onSelect, onTrim, onSeek, onMove, emptyList(), onJunction)
+                    TimelineLaneRow("MUSIC", audio, selectedId, TrackMusic, timelineState.pixelsPerSecond, 25.dp, onSelect, onTrim, onSeek, onMove, emptyList(), onJunction)
+                    TimelineLaneRow("VOICE-OVER", voice, selectedId, TrackVoice, timelineState.pixelsPerSecond, 25.dp, onSelect, onTrim, onSeek, onMove, emptyList(), onJunction)
                 }
                 Spacer(Modifier.width(with(density) { (viewportPx / 2f).toDp() }))
             }
@@ -231,7 +232,7 @@ private fun TimelineRulerCanvas(durationMs: Long, pixelsPerSecond: Float, modifi
 }
 
 @Composable
-private fun TimelineLaneRow(label: String, items: List<TimelineClip>, selectedId: String?, tint: Color, pixelsPerSecond: Float, height: androidx.compose.ui.unit.Dp, onSelect: (String) -> Unit, onTrim: (String, Boolean, Long, Int) -> Unit, onSeek: (Long, Boolean) -> Unit, onMove: (String, Long) -> Unit) {
+private fun TimelineLaneRow(label: String, items: List<TimelineClip>, selectedId: String?, tint: Color, pixelsPerSecond: Float, height: androidx.compose.ui.unit.Dp, onSelect: (String) -> Unit, onTrim: (String, Boolean, Long, Int) -> Unit, onSeek: (Long, Boolean) -> Unit, onMove: (String, Long) -> Unit, transitions: List<ClipTransition>, onJunction: (String, String) -> Unit) {
     val density = LocalDensity.current
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
@@ -277,6 +278,19 @@ private fun TimelineLaneRow(label: String, items: List<TimelineClip>, selectedId
             }
             if (isMoving) {
                 Box(Modifier.offset(x = x + w + with(density) { moveDeltaPx.toDp() }).width(2.dp).fillMaxHeight().background(Accent))
+            }
+            val nextClip = items.firstOrNull { it.startMs >= clip.endOnTimelineMs && it.id != clip.id }
+            if ((clip.kind == TrackKind.VIDEO || clip.kind == TrackKind.PHOTO) && nextClip != null && kotlin.math.abs(clip.endOnTimelineMs - nextClip.startMs) <= 50L) {
+                val transition = transitions.firstOrNull { it.fromClipId == clip.id && it.toClipId == nextClip.id }
+                Box(Modifier.offset(x = x + w - 13.dp).align(Alignment.CenterStart).size(26.dp).clip(CircleShape)
+                    .background(Color(0xE91A1A20)).border(1.dp, if (transition != null) Accent else Color.White.copy(alpha = .35f), CircleShape)
+                    .clickable { onJunction(clip.id, nextClip.id) }, contentAlignment = Alignment.Center) {
+                    ZelvoIcon("diamond", tint = if (transition != null) Accent else Color.White, modifier = Modifier.size(14.dp))
+                }
+                if (transition != null) {
+                    ZelvoText(transition.durationMs.toString() + "ms", Accent, 7, FontWeight.Bold, Modifier.offset(x = x + w - 34.dp).align(Alignment.TopStart))
+                    ZelvoText(transition.durationMs.toString() + "ms", Accent, 7, FontWeight.Bold, Modifier.offset(x = x + w + 4.dp).align(Alignment.BottomStart))
+                }
             }
             val isSplitSeam = items.any { previous ->
                 previous.id != clip.id && kotlin.math.abs(previous.endOnTimelineMs - clip.startMs) <= 2L

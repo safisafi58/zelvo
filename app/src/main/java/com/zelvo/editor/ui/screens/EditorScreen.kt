@@ -233,6 +233,7 @@ fun EditorScreen(
             MediaEngine.exportClip(
                 context, clip.uri, state.project, exportResolution,
                 filterName = clip.filterName, filterIntensity = clip.filterIntensity,
+                trimStartMs = clip.trimStartMs, trimEndMs = clip.trimEndMs,
                 onProgress = { exportProgress = it },
                 onComplete = { file ->
                     exportedUri = saveExportToGallery(context, file)

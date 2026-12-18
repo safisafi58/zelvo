@@ -98,6 +98,8 @@ fun EditorScreen(
     var activeTool by remember { mutableStateOf<String?>(null) }
     var trimLeftId by remember { mutableStateOf<String?>(null) }
     var trimRightId by remember { mutableStateOf<String?>(null) }
+    var trimCutPosition by remember { mutableLongStateOf(0L) }
+    var trimOriginalStart by remember { mutableLongStateOf(0L) }
     var trimRipple by remember { mutableStateOf(true) }
     var undoSnackbar by remember { mutableStateOf<String?>(null) }
     var exportSheet by remember { mutableStateOf(false) }
@@ -341,6 +343,8 @@ fun EditorScreen(
                                     val rightId = UUID.randomUUID().toString()
                                     trimLeftId = target.id
                                     trimRightId = rightId
+                                    trimCutPosition = currentPosition
+                                    trimOriginalStart = target.startMs
                                     trimRipple = true
                                     onAction("trimAtPlayhead", target.id + "|" + rightId + "|" + currentPosition)
                                     activeTool = "Trim"
@@ -398,6 +402,10 @@ fun EditorScreen(
                         onApply = { action, value ->
                             if (action == "trimDeleteLeft" || action == "trimDeleteRight") {
                                 onAction(action, (trimLeftId ?: "") + "|" + (trimRightId ?: "") + "|" + trimRipple)
+                                val newPlayhead = if (action == "trimDeleteLeft" && trimRipple) trimOriginalStart else trimCutPosition
+                                currentPosition = newPlayhead
+                                timelineState.positionMs = newPlayhead
+                                onAction("playhead", newPlayhead.toString())
                                 undoSnackbar = if (action == "trimDeleteLeft") "Deleted left side" else "Deleted right side"
                                 trimLeftId = null
                                 trimRightId = null
@@ -782,7 +790,7 @@ private fun ToolPanel(
         else -> title.lowercase()
     }
     Column(
-        Modifier.fillMaxWidth().height(244.dp).background(Surface, RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
+        Modifier.fillMaxWidth().height(280.dp).background(Surface, RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
             .border(1.dp, Stroke, RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
             .padding(horizontal = 12.dp, vertical = 7.dp)
     ) {

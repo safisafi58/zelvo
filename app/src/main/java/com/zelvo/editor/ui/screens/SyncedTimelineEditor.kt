@@ -212,6 +212,7 @@ private fun TimelineLaneRow(label: String, items: List<TimelineClip>, selectedId
     val density = LocalDensity.current
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
+    var movingClipId by remember { mutableStateOf<String?>(null) }
     Box(Modifier.fillMaxWidth().height(height).padding(vertical = 1.dp)) {
         items.forEach { clip ->
             val x = with(density) { (clip.startMs * pixelsPerSecond / 1000f).toDp() }
@@ -222,15 +223,15 @@ private fun TimelineLaneRow(label: String, items: List<TimelineClip>, selectedId
             val moveScale by animateFloatAsState(if (isMoving) 1.05f else 1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium), label = "clipMoveScale")
             Box(
                 Modifier.offset(x = x).width(w).fillMaxHeight().clip(RoundedCornerShape(11.dp))
-                    .graphicsLayer { translationX = moveDeltaPx; scaleX = moveScale; scaleY = moveScale; shadowElevation = if (isMoving) 12.dp.toPx() else 0f }
+                    .graphicsLayer { translationX = moveDeltaPx; scaleX = moveScale; scaleY = moveScale; shadowElevation = if (isMoving) 12.dp.toPx() else 0f; alpha = if (movingClipId != null && movingClipId != clip.id) .62f else 1f }
                     .background(tint.copy(alpha = .72f))
                     .then(if (selected) Modifier.shadow(6.dp, RoundedCornerShape(11.dp)).border(2.dp, Accent, RoundedCornerShape(11.dp)) else Modifier.border(1.dp, tint, RoundedCornerShape(11.dp)))
                     .clickable { onSelect(clip.id) }
                     .pointerInput(clip.id, pixelsPerSecond) {
                         detectDragGesturesAfterLongPress(
-                            onDragStart = { isMoving = true; moveDeltaPx = 0f; onSelect(clip.id); haptics.performHapticFeedback(HapticFeedbackType.LongPress) },
-                            onDragEnd = { val target = (clip.startMs + (moveDeltaPx / (pixelsPerSecond / 1000f)).roundToInt()).coerceAtLeast(0L); isMoving = false; moveDeltaPx = 0f; onMove(clip.id, target) },
-                            onDragCancel = { isMoving = false; moveDeltaPx = 0f },
+                            onDragStart = { isMoving = true; movingClipId = clip.id; moveDeltaPx = 0f; onSelect(clip.id); haptics.performHapticFeedback(HapticFeedbackType.LongPress) },
+                            onDragEnd = { val target = (clip.startMs + (moveDeltaPx / (pixelsPerSecond / 1000f)).roundToInt()).coerceAtLeast(0L); isMoving = false; movingClipId = null; moveDeltaPx = 0f; onMove(clip.id, target) },
+                            onDragCancel = { isMoving = false; movingClipId = null; moveDeltaPx = 0f },
                             onDrag = { change, amount -> change.consume(); moveDeltaPx += amount.x }
                         )
                     }
@@ -250,6 +251,9 @@ private fun TimelineLaneRow(label: String, items: List<TimelineClip>, selectedId
                     TrimGestureHandle(Modifier.align(Alignment.CenterStart), clip, true, pixelsPerSecond, onTrim, onSeek)
                     TrimGestureHandle(Modifier.align(Alignment.CenterEnd), clip, false, pixelsPerSecond, onTrim, onSeek)
                 }
+            }
+            if (isMoving) {
+                Box(Modifier.offset(x = x + w + with(density) { moveDeltaPx.toDp() }).width(2.dp).fillMaxHeight().background(Accent))
             }
             val isSplitSeam = items.any { previous ->
                 previous.id != clip.id && kotlin.math.abs(previous.endOnTimelineMs - clip.startMs) <= 2L

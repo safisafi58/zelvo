@@ -49,6 +49,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -95,6 +97,7 @@ fun EditorScreen(
     var currentPosition by remember { mutableLongStateOf(state.project.playheadMs) }
     val timelineState = remember { TimelineState() }
     val toolbarListState = rememberLazyListState()
+    val haptic = LocalHapticFeedback.current
     var timelineWasPlaying by remember { mutableStateOf(false) }
     var activeTool by remember { mutableStateOf<String?>(null) }
     var trimLeftId by remember { mutableStateOf<String?>(null) }
@@ -129,6 +132,12 @@ fun EditorScreen(
         val intensity = if (activeTool == "Filter") previewFilterIntensity else previewVideoClip?.filterIntensity ?: 100f
         runCatching { player.setVideoEffects(FilterPresets.effects(name, intensity)) }
     }
+
+    val splitTarget = state.project.clips.firstOrNull { it.id == state.selectedClipId }
+        ?: state.project.clips.firstOrNull { currentPosition >= it.startMs && currentPosition < it.endOnTimelineMs }
+    val splitOffsetMs = splitTarget?.let { currentPosition - it.startMs } ?: 0L
+    val splitEnabled = splitTarget != null &&
+        splitOffsetMs >= 100L && splitTarget.durationMs - splitOffsetMs >= 100L
 
     val tools = listOf(
         EditorTool("Trim","trim"), EditorTool("Split","split"), EditorTool("Speed","speed"),
@@ -349,8 +358,22 @@ fun EditorScreen(
                     contentPadding = PaddingValues(horizontal = 12.dp)
                 ) {
                     items(tools, key = { it.title }) { tool ->
-                        IconLabel(tool.icon, tool.title, selected = activeTool == tool.title) {
-                            if (tool.title == "Trim") {
+                        IconLabel(
+                            tool.icon,
+                            tool.title,
+                            selected = activeTool == tool.title,
+                            enabled = tool.title != "Split" || splitEnabled
+                        ) {
+                            if (tool.title == "Split") {
+                                val target = splitTarget
+                                if (target != null && splitEnabled) {
+                                    val rightId = UUID.randomUUID().toString()
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onAction("splitAtPlayhead", target.id + "|" + rightId + "|" + currentPosition)
+                                    timelineState.positionMs = currentPosition
+                                    onAction("playhead", currentPosition.toString())
+                                }
+                            } else if (tool.title == "Trim") {
                                 val target = state.project.clips.firstOrNull {
                                     it.id == state.selectedClipId && (it.kind == TrackKind.VIDEO || it.kind == TrackKind.PHOTO)
                                 } ?: state.project.clips.firstOrNull {

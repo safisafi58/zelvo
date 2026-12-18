@@ -11,7 +11,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -28,6 +29,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
+import kotlin.math.sqrt
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
@@ -49,7 +51,8 @@ fun SyncedTimelineEditor(
     clips: List<TimelineClip>, selectedId: String?, playheadMs: Long,
     timelineState: TimelineState, isPlaying: Boolean,
     onSelect: (String) -> Unit, onAdd: () -> Unit,
-    onSeek: (Long, Boolean) -> Unit, onDragStart: () -> Unit, onDragEnd: () -> Unit
+    onSeek: (Long, Boolean) -> Unit, onDragStart: () -> Unit, onDragEnd: () -> Unit,
+    onTrim: (String, Boolean, Long, Int) -> Unit
 ) {
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
@@ -121,11 +124,11 @@ fun SyncedTimelineEditor(
                 Spacer(Modifier.width(with(density) { (viewportPx / 2f).toDp() }))
                 Column(Modifier.width(contentWidth)) {
                     TimelineRulerCanvas(duration, timelineState.pixelsPerSecond, Modifier.fillMaxWidth().height(30.dp))
-                    TimelineLaneRow("VIDEO", video, selectedId, Accent, timelineState.pixelsPerSecond, 48.dp, onSelect)
-                    TimelineLaneRow("TEXT", texts, selectedId, TrackText, timelineState.pixelsPerSecond, 22.dp, onSelect)
-                    TimelineLaneRow("STICKERS", stickers, selectedId, TrackSticker, timelineState.pixelsPerSecond, 22.dp, onSelect)
-                    TimelineLaneRow("MUSIC", audio, selectedId, TrackMusic, timelineState.pixelsPerSecond, 25.dp, onSelect)
-                    TimelineLaneRow("VOICE-OVER", voice, selectedId, TrackVoice, timelineState.pixelsPerSecond, 25.dp, onSelect)
+                    TimelineLaneRow("VIDEO", video, selectedId, Accent, timelineState.pixelsPerSecond, 48.dp, onSelect, onTrim, onSeek)
+                    TimelineLaneRow("TEXT", texts, selectedId, TrackText, timelineState.pixelsPerSecond, 22.dp, onSelect, onTrim, onSeek)
+                    TimelineLaneRow("STICKERS", stickers, selectedId, TrackSticker, timelineState.pixelsPerSecond, 22.dp, onSelect, onTrim, onSeek)
+                    TimelineLaneRow("MUSIC", audio, selectedId, TrackMusic, timelineState.pixelsPerSecond, 25.dp, onSelect, onTrim, onSeek)
+                    TimelineLaneRow("VOICE-OVER", voice, selectedId, TrackVoice, timelineState.pixelsPerSecond, 25.dp, onSelect, onTrim, onSeek)
                 }
                 Spacer(Modifier.width(with(density) { (viewportPx / 2f).toDp() }))
             }
@@ -174,7 +177,7 @@ private fun TimelineRulerCanvas(durationMs: Long, pixelsPerSecond: Float, modifi
 }
 
 @Composable
-private fun TimelineLaneRow(label: String, items: List<TimelineClip>, selectedId: String?, tint: Color, pixelsPerSecond: Float, height: androidx.compose.ui.unit.Dp, onSelect: (String) -> Unit) {
+private fun TimelineLaneRow(label: String, items: List<TimelineClip>, selectedId: String?, tint: Color, pixelsPerSecond: Float, height: androidx.compose.ui.unit.Dp, onSelect: (String) -> Unit, onTrim: (String, Boolean, Long, Int) -> Unit, onSeek: (Long, Boolean) -> Unit) {
     val density = LocalDensity.current
     val context = LocalContext.current
     Box(Modifier.fillMaxWidth().height(height).padding(vertical = 1.dp)) {

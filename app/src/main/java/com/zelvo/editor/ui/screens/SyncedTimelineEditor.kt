@@ -46,7 +46,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.geometry.Offset
 import com.zelvo.editor.data.model.TimelineClip
 import com.zelvo.editor.data.model.ClipTransition
-import com.zelvo.editor.data.model.ClipTransition
 import com.zelvo.editor.data.model.TrackKind
 import com.zelvo.editor.ui.components.ZelvoText
 import com.zelvo.editor.ui.components.ZelvoIcon
@@ -64,7 +63,7 @@ fun SyncedTimelineEditor(
     onSeek: (Long, Boolean) -> Unit, onDragStart: () -> Unit, onDragEnd: () -> Unit,
     onTrim: (String, Boolean, Long, Int) -> Unit,
     onMove: (String, Long) -> Unit,
-    transitions: List<ClipTransition>, onTransitionClick: (String, String) -> Unit
+    transitions: List<ClipTransition>, onJunction: (String, String) -> Unit
 ) {
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
@@ -140,28 +139,7 @@ fun SyncedTimelineEditor(
                 Spacer(Modifier.width(with(density) { (viewportPx / 2f).toDp() }))
                 Column(Modifier.width(contentWidth)) {
                     TimelineRulerCanvas(duration, timelineState.pixelsPerSecond, Modifier.fillMaxWidth().height(30.dp))
-                    Box(Modifier.fillMaxWidth().height(48.dp)) {
-                        TimelineLaneRow("VIDEO", video, selectedId, Accent, timelineState.pixelsPerSecond, 48.dp, onSelect, onTrim, onSeek, onMove, transitions, onJunction)
-                        video.zipWithNext().forEach { (left, right) ->
-                            val transition = transitions.firstOrNull { it.leftClipId == left.id && it.rightClipId == right.id }
-                            val junctionX = with(density) { (left.endOnTimelineMs * timelineState.pixelsPerSecond / 1000f).toDp() } - 13.dp
-                            Box(
-                                Modifier.offset(x = junctionX).align(Alignment.CenterStart).size(26.dp)
-                                    .clip(RoundedCornerShape(50)).background(Color(0xE91A1A20))
-                                    .border(1.dp, if (transition != null) Accent else Color(0xFF777780), RoundedCornerShape(50))
-                                    .clickable { onTransitionClick(left.id, right.id) },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                ZelvoText(if (transition != null) "✦" else "◇", if (transition != null) Accent else Color.White, 15, FontWeight.Bold)
-                            }
-                            if (transition != null) {
-                                ZelvoText(String.format("%.1fs", transition.durationMs / 1000f), Accent, 8, FontWeight.Bold,
-                                    Modifier.offset(x = junctionX - 19.dp, y = (-14).dp).background(Color(0xD91A1A20), RoundedCornerShape(5.dp)).padding(horizontal = 3.dp, vertical = 1.dp))
-                                ZelvoText(String.format("%.1fs", transition.durationMs / 1000f), Accent, 8, FontWeight.Bold,
-                                    Modifier.offset(x = junctionX + 27.dp, y = (-14).dp).background(Color(0xD91A1A20), RoundedCornerShape(5.dp)).padding(horizontal = 3.dp, vertical = 1.dp))
-                            }
-                        }
-                    }
+                    TimelineLaneRow("VIDEO", video, selectedId, Accent, timelineState.pixelsPerSecond, 48.dp, onSelect, onTrim, onSeek, onMove, transitions, onJunction)
                     TimelineLaneRow("TEXT", texts, selectedId, TrackText, timelineState.pixelsPerSecond, 22.dp, onSelect, onTrim, onSeek, onMove, emptyList(), onJunction)
                     TimelineLaneRow("STICKERS", stickers, selectedId, TrackSticker, timelineState.pixelsPerSecond, 22.dp, onSelect, onTrim, onSeek, onMove, emptyList(), onJunction)
                     TimelineLaneRow("MUSIC", audio, selectedId, TrackMusic, timelineState.pixelsPerSecond, 25.dp, onSelect, onTrim, onSeek, onMove, emptyList(), onJunction)

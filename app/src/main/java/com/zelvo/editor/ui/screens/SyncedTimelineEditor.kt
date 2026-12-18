@@ -4,11 +4,16 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
+import android.media.MediaCodec
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import android.media.AudioFormat
 import android.net.Uri
 import android.util.LruCache
 import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
+import java.nio.ByteOrder
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -251,6 +256,8 @@ private fun TimelineLaneRow(label: String, items: List<TimelineClip>, selectedId
                             TimelineVideoThumbnail(clip.uri, sourceMs * 1000L, clip.kind == TrackKind.PHOTO, Modifier.weight(1f).fillMaxHeight(), context)
                         }
                     }
+                } else if (clip.kind == TrackKind.AUDIO || clip.kind == TrackKind.VOICE_OVER) {
+                    AudioWaveform(clip.uri, tint, Modifier.fillMaxSize().padding(horizontal = 4.dp))
                 } else if (clip.text.isNotBlank()) {
                     ZelvoText(clip.text, Color.White, 7, FontWeight.Medium, Modifier.align(Alignment.CenterStart).padding(horizontal = 4.dp))
                 }
@@ -285,6 +292,138 @@ private fun TimelineLaneRow(label: String, items: List<TimelineClip>, selectedId
                 )
             }
         }
+    }
+}
+
+private object TimelineWaveformCache {
+    private val cache = object : LruCache<String, FloatArray>(96 * 96) {
+        override fun sizeOf(key: String, value: FloatArray): Int = value.size * 4
+    }
+    fun get(key: String): FloatArray? = cache.get(key)
+    fun put(key: String, value: FloatArray) { cache.put(key, value) }
+}
+
+@Composable
+private fun AudioWaveform(uri: String, tint: Color, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val waveform by produceState<FloatArray?>(null, uri) {
+        value = withContext(Dispatchers.IO) {
+            TimelineWaveformCache.get(uri) ?: decodeAudioWaveform(context, uri).also {
+                if (it.isNotEmpty()) TimelineWaveformCache.put(uri, it)
+            }
+        }
+    }
+    Canvas(modifier) {
+        val values = waveform
+        val center = size.height / 2f
+        if (values.isNullOrEmpty()) {
+            drawLine(tint.copy(alpha = .35f), Offset(0f, center), Offset(size.width, center), 1.dp.toPx())
+        } else {
+            val step = size.width / values.size.coerceAtLeast(1)
+            val barWidth = (step * .58f).coerceAtLeast(1.dp.toPx())
+            values.forEachIndexed { index, amplitude ->
+                val height = (amplitude.coerceIn(0f, 1f) * size.height * .88f).coerceAtLeast(2.dp.toPx())
+                val x = index * step + (step - barWidth) / 2f
+                drawRoundRect(
+                    color = tint.copy(alpha = .48f + amplitude.coerceIn(0f, 1f) * .48f),
+                    topLeft = Offset(x, center - height / 2f),
+                    size = androidx.compose.ui.geometry.Size(barWidth, height),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(barWidth / 2f)
+                )
+            }
+        }
+    }
+}
+
+private fun decodeAudioWaveform(context: Context, uri: String, bars: Int = 96): FloatArray {
+    val extractor = MediaExtractor()
+    var decoder: MediaCodec? = null
+    return try {
+        extractor.setDataSource(context, Uri.parse(uri), null)
+        val trackIndex = (0 until extractor.trackCount).firstOrNull { index ->
+            extractor.getTrackFormat(index).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
+        } ?: return FloatArray(0)
+        extractor.selectTrack(trackIndex)
+        val inputFormat = extractor.getTrackFormat(trackIndex)
+        val mime = inputFormat.getString(MediaFormat.KEY_MIME) ?: return FloatArray(0)
+        val durationUs = inputFormat.getLong(MediaFormat.KEY_DURATION).coerceAtLeast(1L)
+        decoder = MediaCodec.createDecoderByType(mime)
+        decoder.configure(inputFormat, null, null, 0)
+        decoder.start()
+        val peaks = FloatArray(bars)
+        val info = MediaCodec.BufferInfo()
+        var inputDone = false
+        var outputDone = false
+        var idleLoops = 0
+        var sampleRate = inputFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE).coerceAtLeast(1)
+        var channels = inputFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT).coerceAtLeast(1)
+        var pcmEncoding = AudioFormat.ENCODING_PCM_16BIT
+
+        while (!outputDone && idleLoops < 12000) {
+            var madeProgress = false
+            if (!inputDone) {
+                val inputIndex = decoder.dequeueInputBuffer(10000L)
+                if (inputIndex >= 0) {
+                    val inputBuffer = decoder.getInputBuffer(inputIndex)
+                    if (inputBuffer != null) {
+                        inputBuffer.clear()
+                        val sampleSize = extractor.readSampleData(inputBuffer, 0)
+                        if (sampleSize < 0) {
+                            decoder.queueInputBuffer(inputIndex, 0, 0, 0L, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                            inputDone = true
+                        } else {
+                            val sampleTime = extractor.sampleTime.coerceAtLeast(0L)
+                            decoder.queueInputBuffer(inputIndex, 0, sampleSize, sampleTime, 0)
+                            extractor.advance()
+                        }
+                        madeProgress = true
+                    }
+                }
+            }
+            val outputIndex = decoder.dequeueOutputBuffer(info, 10000L)
+            when {
+                outputIndex >= 0 -> {
+                    val outputBuffer = decoder.getOutputBuffer(outputIndex)
+                    if (info.size > 0 && outputBuffer != null) {
+                        val format = decoder.outputFormat
+                        sampleRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE).coerceAtLeast(1)
+                        channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT).coerceAtLeast(1)
+                        pcmEncoding = runCatching { format.getInteger(MediaFormat.KEY_PCM_ENCODING) }.getOrDefault(AudioFormat.ENCODING_PCM_16BIT)
+                        outputBuffer.position(info.offset)
+                        outputBuffer.limit(info.offset + info.size)
+                        val pcm = outputBuffer.slice().order(ByteOrder.LITTLE_ENDIAN)
+                        val bytesPerSample = if (pcmEncoding == AudioFormat.ENCODING_PCM_FLOAT) 4 else 2
+                        val frames = pcm.remaining() / (bytesPerSample * channels)
+                        for (frame in 0 until frames) {
+                            var peak = 0f
+                            repeat(channels) {
+                                val sample = if (pcmEncoding == AudioFormat.ENCODING_PCM_FLOAT) {
+                                    kotlin.math.abs(pcm.getFloat())
+                                } else {
+                                    kotlin.math.abs(pcm.getShort().toInt() / 32768f)
+                                }
+                                peak = maxOf(peak, sample)
+                            }
+                            val timestamp = info.presentationTimeUs + frame * 1_000_000L / sampleRate
+                            val bucket = ((timestamp.coerceAtLeast(0L).toDouble() / durationUs) * bars).toInt().coerceIn(0, bars - 1)
+                            peaks[bucket] = maxOf(peaks[bucket], peak)
+                        }
+                    }
+                    if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) outputDone = true
+                    decoder.releaseOutputBuffer(outputIndex, false)
+                    madeProgress = true
+                }
+                outputIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> madeProgress = true
+            }
+            idleLoops = if (madeProgress) 0 else idleLoops + 1
+        }
+        peaks
+    } catch (_: Exception) {
+        FloatArray(0)
+    } finally {
+        runCatching { decoder?.stop() }
+        runCatching { decoder?.release() }
+        runCatching { extractor.release() }
     }
 }
 

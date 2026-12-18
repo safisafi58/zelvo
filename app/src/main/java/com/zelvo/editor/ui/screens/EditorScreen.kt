@@ -637,6 +637,10 @@ private fun ToolPanel(
             "Volume" -> {
                 ZelvoText("${(amount.coerceIn(0f,2f)*100).roundToInt()}%", Accent, 16, FontWeight.Bold)
                 PanelSlider(amount, 0f, 2f) { amount = it }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ToolChip("Fade in 0.5s") { onApply("fadeIn", "500") }
+                    ToolChip("Fade out 0.5s") { onApply("fadeOut", "500") }
+                }
             }
             "Canvas" -> {
                 var tab by remember { mutableStateOf("Ratio") }

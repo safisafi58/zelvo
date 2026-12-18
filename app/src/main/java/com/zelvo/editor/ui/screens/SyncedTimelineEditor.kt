@@ -47,6 +47,7 @@ fun SyncedTimelineEditor(
     val duration = clips.maxOfOrNull { it.endOnTimelineMs } ?: 0L
     val video = clips.filter { it.kind == TrackKind.VIDEO || it.kind == TrackKind.PHOTO }.sortedBy { it.startMs }
     val audio = clips.filter { it.kind == TrackKind.AUDIO }.sortedBy { it.startMs }
+    val voice = clips.filter { it.kind == TrackKind.VOICE_OVER }.sortedBy { it.startMs }
     val texts = clips.filter { it.kind == TrackKind.TEXT }.sortedBy { it.startMs }
     val stickers = clips.filter { it.kind == TrackKind.STICKER }.sortedBy { it.startMs }
     val contentWidthPx = (duration * scale).roundToInt().coerceAtLeast(viewportPx)
@@ -90,7 +91,8 @@ fun SyncedTimelineEditor(
                     TimelineLaneRow("VIDEO", video, selectedId, Accent, timelineState.pixelsPerSecond, 48.dp, onSelect)
                     TimelineLaneRow("TEXT", texts, selectedId, TrackText, timelineState.pixelsPerSecond, 22.dp, onSelect)
                     TimelineLaneRow("STICKERS", stickers, selectedId, TrackSticker, timelineState.pixelsPerSecond, 22.dp, onSelect)
-                    TimelineLaneRow("AUDIO", audio, selectedId, TrackMusic, timelineState.pixelsPerSecond, 25.dp, onSelect)
+                    TimelineLaneRow("MUSIC", audio, selectedId, TrackMusic, timelineState.pixelsPerSecond, 25.dp, onSelect)
+                    TimelineLaneRow("VOICE-OVER", voice, selectedId, TrackVoice, timelineState.pixelsPerSecond, 25.dp, onSelect)
                 }
                 Spacer(Modifier.width(with(density) { (viewportPx / 2f).toDp() }))
             }

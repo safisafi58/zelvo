@@ -15,3 +15,5 @@ val TrackMusic = Color(0xFF49C98A)
 val TrackText = Color(0xFFAA79F5)
 val TrackSticker = Color(0xFFFF9D4D)
 val ColorBlack = Color(0xFF050506)
+
+val TrackVoice = Color(0xFF4CA9FF)

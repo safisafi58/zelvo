@@ -285,9 +285,11 @@ fun EditorScreen(
                         val sourcePosition = (clip.trimStartMs + ((timeMs - clip.startMs).coerceAtLeast(0L) * clip.speed).toLong())
                             .coerceIn(clip.trimStartMs, clip.trimEndMs)
                         player.seekTo(index, sourcePosition)
-                        currentPosition = timeMs
                         timelineState.positionMs = timeMs
-                        onAction("playhead", timeMs.toString())
+                        if (released) {
+                            currentPosition = timeMs
+                            onAction("playhead", timeMs.toString())
+                        }
                     }
                 },
                 onTrim = { clipId, isLeft, deltaMs, phase ->

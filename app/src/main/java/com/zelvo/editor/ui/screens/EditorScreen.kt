@@ -62,6 +62,7 @@ import com.zelvo.editor.data.model.TimelineClip
 import com.zelvo.editor.data.model.EditorProject
 import com.zelvo.editor.data.model.CanvasPresets
 import com.zelvo.editor.data.model.TrackKind
+import com.zelvo.editor.data.model.MIN_CLIP_DURATION_MS
 import com.zelvo.editor.media.MediaEngine
 import com.zelvo.editor.media.FilterPresets
 import com.zelvo.editor.media.VideoFilterPreset
@@ -140,7 +141,7 @@ fun EditorScreen(
         }
     val splitOffsetMs = splitTarget?.let { currentPosition - it.startMs } ?: 0L
     val splitEnabled = splitTarget != null &&
-        splitOffsetMs >= 100L && splitTarget.durationMs - splitOffsetMs >= 100L
+        splitOffsetMs >= MIN_CLIP_DURATION_MS && splitTarget.durationMs - splitOffsetMs >= MIN_CLIP_DURATION_MS
 
     val tools = listOf(
         EditorTool("Trim","trim"), EditorTool("Split","split"), EditorTool("Speed","speed"),
@@ -163,6 +164,7 @@ fun EditorScreen(
     LaunchedEffect(playableUris) {
         if (playableUris.isNotEmpty()) {
             MediaEngine.setPlaylist(player, playableUris)
+            player.setSeekParameters(SeekParameters.EXACT)
             val items = state.project.clips.filter { it.kind == TrackKind.VIDEO || it.kind == TrackKind.PHOTO }.sortedBy { it.startMs }
             val index = items.indexOfLast { it.startMs <= currentPosition }.coerceAtLeast(0)
             items.getOrNull(index)?.let { clip ->
@@ -383,7 +385,10 @@ fun EditorScreen(
                                     (it.kind == TrackKind.VIDEO || it.kind == TrackKind.PHOTO) &&
                                         currentPosition > it.startMs && currentPosition < it.endOnTimelineMs
                                 }
-                                if (target == null || currentPosition <= target.startMs || currentPosition >= target.endOnTimelineMs) {
+                                if (target == null ||
+                                    currentPosition - target.startMs < MIN_CLIP_DURATION_MS ||
+                                    target.endOnTimelineMs - currentPosition < MIN_CLIP_DURATION_MS
+                                ) {
                                     Toast.makeText(context, "Move the playhead inside a clip", Toast.LENGTH_SHORT).show()
                                 } else {
                                     val rightId = UUID.randomUUID().toString()
@@ -451,6 +456,10 @@ fun EditorScreen(
                         onFilterPreview = { name, intensity -> previewFilterName = name; previewFilterIntensity = intensity },
                         onApply = { action, value ->
                             if (action == "trimDeleteLeft" || action == "trimDeleteRight") {
+                                val leftClip = state.project.clips.firstOrNull { it.id == trimLeftId }
+                                val rightClip = state.project.clips.firstOrNull { it.id == trimRightId }
+                                val remainingDuration = if (action == "trimDeleteLeft") rightClip?.durationMs else leftClip?.durationMs
+                                if (remainingDuration == null || remainingDuration < MIN_CLIP_DURATION_MS) return@ToolPanel
                                 onAction(action, (trimLeftId ?: "") + "|" + (trimRightId ?: "") + "|" + trimRipple)
                                 val newPlayhead = if (action == "trimDeleteLeft" && trimRipple) trimOriginalStart else trimCutPosition
                                 currentPosition = newPlayhead

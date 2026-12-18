@@ -4,7 +4,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -15,6 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -55,9 +55,13 @@ fun SyncedTimelineEditor(
     LaunchedEffect(playheadMs, isPlaying, viewportPx, contentWidthPx) {
         if (isPlaying && !dragging) scroll.scrollTo((playheadMs * scale).roundToInt().coerceIn(0, scroll.maxValue))
     }
-    LaunchedEffect(scroll, dragging, scale) {
-        if (dragging) snapshotFlow { scroll.value }.collect { value ->
-            onSeek((value / scale).toLong().coerceIn(0L, duration), false)
+    LaunchedEffect(scroll, scale) {
+        snapshotFlow { scroll.value to scroll.isScrollInProgress }.collect { pair ->
+            val value = pair.first
+            val active = pair.second
+            if (active && !dragging) { dragging = true; timelineState.isUserSeeking = true; onDragStart() }
+            if (active) onSeek((value / scale).toLong().coerceIn(0L, duration), false)
+            if (!active && dragging) { dragging = false; timelineState.isUserSeeking = false; onSeek((value / scale).toLong().coerceIn(0L, duration), true); onDragEnd() }
         }
     }
 
@@ -68,33 +72,18 @@ fun SyncedTimelineEditor(
             ZelvoText(formatTimelineTime(playheadMs) + " / " + formatTimelineTime(duration), Accent, 10, FontWeight.Bold)
         }
         Box(Modifier.fillMaxWidth().height(134.dp).onSizeChanged { viewportPx = it.width }
-            .pointerInput(duration, scale) {
-                detectTransformGestures { centroid, _, zoom, _ ->
-                    val oldScale = timelineState.pixelsPerSecond
-                    val timeAtCentroid = (scroll.value + centroid.x - size.width / 2f) / (oldScale / 1000f)
-                    val newScale = (oldScale * zoom).coerceIn(10f, 500f)
-                    timelineState.pixelsPerSecond = newScale
-                    val target = (timeAtCentroid * newScale / 1000f - centroid.x + size.width / 2f).roundToInt()
-                    scope.launch { scroll.scrollTo(target.coerceIn(0, scroll.maxValue)) }
-                }
-            }
-            .pointerInput(duration, scale, isPlaying) {
-                detectDragGestures(
-                    onDragStart = { dragging = true; timelineState.isUserSeeking = true; onDragStart() },
-                    onDragEnd = { dragging = false; timelineState.isUserSeeking = false; onSeek((scroll.value / scale).toLong().coerceIn(0L, duration), true); onDragEnd() },
-                    onDragCancel = { dragging = false; timelineState.isUserSeeking = false; onDragEnd() }
-                ) { change, drag ->
+        ) { change, drag ->
                     change.consume()
                     scope.launch { scroll.scrollBy(-drag.x) }
                     onSeek(((scroll.value - drag.x) / scale).toLong().coerceIn(0L, duration), false)
                 }
             }
         ) {
-            Row(Modifier.fillMaxSize().horizontalScroll(scroll, enabled = !dragging && !isPlaying)) {
+            Row(Modifier.fillMaxSize().horizontalScroll(scroll)) {
                 Spacer(Modifier.width(with(density) { (viewportPx / 2f).toDp() }))
                 Column(Modifier.width(contentWidth)) {
                     TimelineRulerCanvas(duration, timelineState.pixelsPerSecond, Modifier.fillMaxWidth().height(24.dp))
-                    TimelineLaneRow("VIDEO", video, selectedId, TrackVideo, timelineState.pixelsPerSecond, 48.dp, onSelect)
+                    TimelineLaneRow("VIDEO", video, selectedId, Accent, timelineState.pixelsPerSecond, 48.dp, onSelect)
                     TimelineLaneRow("TEXT", texts, selectedId, TrackText, timelineState.pixelsPerSecond, 22.dp, onSelect)
                     TimelineLaneRow("STICKERS", stickers, selectedId, TrackSticker, timelineState.pixelsPerSecond, 22.dp, onSelect)
                     TimelineLaneRow("AUDIO", audio, selectedId, TrackMusic, timelineState.pixelsPerSecond, 25.dp, onSelect)

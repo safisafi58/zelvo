@@ -102,9 +102,9 @@ fun EditorScreen(
     val timelineState = remember { TimelineState() }
     val toolbarListState = rememberLazyListState()
     val haptic = LocalHapticFeedback.current
+    var activeTool by remember { mutableStateOf<String?>(null) }
     val canvasOriginalProject = remember(activeTool, state.project.id) { state.project }
     var timelineWasPlaying by remember { mutableStateOf(false) }
-    var activeTool by remember { mutableStateOf<String?>(null) }
     var selectedTransitionFrom by remember { mutableStateOf<String?>(null) }
     var selectedTransitionTo by remember { mutableStateOf<String?>(null) }
     var transitionName by remember { mutableStateOf("None") }
@@ -1517,7 +1517,7 @@ private fun TransitionPanel(
                     ) {
                         ZelvoText(if (name == "None") "∅" else name.take(1).uppercase(), if (active) Accent else Color.White, 23, FontWeight.Bold)
                     }
-                    ZelvoText(name, if (active) Accent else TextPrimary, 11, FontWeight.Medium, Modifier.padding(top = 4.dp), maxLines = 2)
+                    ZelvoText(name, if (active) Accent else TextPrimary, 11, FontWeight.Medium, Modifier.padding(top = 4.dp))
                 }
             }
         }

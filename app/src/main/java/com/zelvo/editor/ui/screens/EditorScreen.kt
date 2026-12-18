@@ -77,6 +77,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
 private data class EditorTool(val title: String, val icon: String)
 
@@ -126,7 +127,7 @@ fun EditorScreen(
         ?: state.project.clips.filter { it.kind == TrackKind.VIDEO || it.kind == TrackKind.PHOTO }
             .filter { it.startMs <= currentPosition }.maxByOrNull { it.startMs }
         ?: state.project.clips.firstOrNull { it.kind == TrackKind.VIDEO || it.kind == TrackKind.PHOTO }
-    val previewSourceTimeMs = previewVideoClip?.let { (it.trimStartMs + ((currentPosition - it.startMs).coerceAtLeast(0L) * it.speed).toLong()).coerceIn(it.trimStartMs, it.trimEndMs) } ?: 0L
+    val previewSourceTimeMs = previewVideoClip?.let { (it.trimStartMs + ((currentPosition - it.startMs).coerceAtLeast(0L) * it.speed).roundToLong()).coerceIn(it.trimStartMs, it.trimEndMs) } ?: 0L
 
     LaunchedEffect(previewVideoClip?.id, previewVideoClip?.filterName, previewVideoClip?.filterIntensity, activeTool, previewFilterName, previewFilterIntensity) {
         val name = if (activeTool == "Filter") previewFilterName else previewVideoClip?.filterName ?: "None"
@@ -169,7 +170,7 @@ fun EditorScreen(
             val index = items.indexOfLast { it.startMs <= currentPosition }.coerceAtLeast(0)
             items.getOrNull(index)?.let { clip ->
                 player.setPlaybackSpeed(clip.speed.coerceIn(.25f, 4f))
-                val sourcePosition = (clip.trimStartMs + ((currentPosition - clip.startMs).coerceAtLeast(0L) * clip.speed).toLong())
+                val sourcePosition = (clip.trimStartMs + ((currentPosition - clip.startMs).coerceAtLeast(0L) * clip.speed).roundToLong())
                     .coerceIn(clip.trimStartMs, clip.trimEndMs)
                 player.seekTo(index, sourcePosition)
             }
@@ -204,7 +205,7 @@ fun EditorScreen(
             withFrameNanos {
                 val items = state.project.clips.filter { it.kind == TrackKind.VIDEO || it.kind == TrackKind.PHOTO }.sortedBy { it.startMs }
                 val active = items.getOrNull(player.currentMediaItemIndex)
-                val position = if (active != null) active.startMs + ((player.currentPosition - active.trimStartMs).coerceAtLeast(0L) / active.speed.coerceAtLeast(.25f)).toLong() else player.currentPosition.coerceAtLeast(0L)
+                val position = if (active != null) active.startMs + ((player.currentPosition - active.trimStartMs).coerceAtLeast(0L) / active.speed.coerceAtLeast(.25f)).roundToLong() else player.currentPosition.coerceAtLeast(0L)
                 currentPosition = position
                 timelineState.positionMs = position
                 onAction("playhead", position.toString())
@@ -325,7 +326,7 @@ fun EditorScreen(
                     val clip = items.getOrNull(index)
                     if (clip != null) {
                         player.setSeekParameters(if (released) SeekParameters.EXACT else SeekParameters.CLOSEST_SYNC)
-                        val sourcePosition = (clip.trimStartMs + ((timeMs - clip.startMs).coerceAtLeast(0L) * clip.speed).toLong())
+                        val sourcePosition = (clip.trimStartMs + ((timeMs - clip.startMs).coerceAtLeast(0L) * clip.speed).roundToLong())
                             .coerceIn(clip.trimStartMs, clip.trimEndMs)
                         player.seekTo(index, sourcePosition)
                         timelineState.positionMs = timeMs

@@ -22,6 +22,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -32,6 +34,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
@@ -44,6 +47,8 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.PlayerView
 import com.zelvo.editor.data.model.TimelineClip
+import com.zelvo.editor.data.model.EditorProject
+import com.zelvo.editor.data.model.CanvasPresets
 import com.zelvo.editor.data.model.TrackKind
 import com.zelvo.editor.media.MediaEngine
 import com.zelvo.editor.ui.components.*
@@ -133,7 +138,7 @@ fun EditorScreen(
             exporting = true
             exportProgress = 0
             MediaEngine.exportClip(
-                context, clip.uri,
+                context, clip.uri, state.project, exportResolution,
                 onProgress = { exportProgress = it },
                 onComplete = { file ->
                     exportedUri = saveExportToGallery(context, file)
@@ -179,11 +184,20 @@ fun EditorScreen(
                 onExport = { exportSheet = true }
             )
             PreviewStage(
-                ratio = state.project.aspectRatio,
+                project = state.project,
                 hasMedia = playableUris.isNotEmpty(),
+                onTransform = { zoom, x, y -> onAction("canvasTransform", "$zoom,$x,$y") },
+                onReset = { onAction("canvasReset", null) },
                 playerView = {
                     AndroidView(
-                        factory = { PlayerView(it).apply { this.player = player; useController = false; resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT } },
+                        factory = { PlayerView(it).apply { this.player = player; useController = false } },
+                        update = { view ->
+                            view.resizeMode = when (state.project.fitMode) {
+                                "FILL" -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                                "STRETCH" -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FILL
+                                else -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
+                            }
+                        },
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -246,7 +260,12 @@ fun EditorScreen(
                         onTextChange = { textValue = it },
                         onCancel = { activeTool = null },
                         onApply = { action, value ->
-                            onAction(action, value)
+                            if (action == "canvasSettings") {
+                                val parts = value.orEmpty().split("|")
+                                onAction("aspect", parts.getOrElse(0) { "9:16" })
+                                onAction("fitMode", parts.getOrElse(1) { "FIT" })
+                                onAction("backgroundMode", parts.getOrElse(2) { "BLUR" })
+                            } else onAction(action, value)
                             activeTool = null
                         }
                     )
@@ -304,31 +323,65 @@ private fun EditorTopBar(ratio: String, onBack: () -> Unit, onExport: () -> Unit
 }
 
 @Composable
-private fun PreviewStage(ratio: String, hasMedia: Boolean, playerView: @Composable () -> Unit) {
-    val aspect = when (ratio) {
-        "16:9" -> 16f/9f
-        "1:1" -> 1f
-        "4:5" -> 4f/5f
-        "3:4" -> 3f/4f
-        "4:3" -> 4f/3f
-        else -> 9f/16f
+private fun PreviewStage(
+    project: EditorProject,
+    hasMedia: Boolean,
+    onTransform: (Float, Float, Float) -> Unit,
+    onReset: () -> Unit,
+    playerView: @Composable () -> Unit
+) {
+    val aspect = project.width.toFloat() / project.height.coerceAtLeast(1)
+    var zoom by remember(project.id) { mutableFloatStateOf(project.canvasZoom.coerceIn(1f, 5f)) }
+    var panX by remember(project.id) { mutableFloatStateOf(project.canvasOffsetX) }
+    var panY by remember(project.id) { mutableFloatStateOf(project.canvasOffsetY) }
+    LaunchedEffect(project.canvasZoom, project.canvasOffsetX, project.canvasOffsetY) {
+        zoom = project.canvasZoom.coerceIn(1f, 5f)
+        panX = project.canvasOffsetX
+        panY = project.canvasOffsetY
     }
-    Box(
-        Modifier.fillMaxWidth().heightIn(max = 290.dp).padding(horizontal = 12.dp, vertical = 5.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Box(
-            Modifier.fillMaxWidth().aspectRatio(aspect).clip(RoundedCornerShape(5.dp))
-                .background(Color.Black),
-            contentAlignment = Alignment.Center
-        ) {
-            if (hasMedia) playerView() else {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        BoxWithConstraints(Modifier.fillMaxWidth().heightIn(max = 290.dp), contentAlignment = Alignment.Center) {
+            val canvasWidth = minOf(maxWidth, maxHeight * aspect)
+            val canvasHeight = canvasWidth / aspect
+            Box(
+                Modifier.width(canvasWidth).height(canvasHeight).clip(RoundedCornerShape(2.dp))
+                    .background(when (project.backgroundMode) {
+                        "COLOR" -> Color(project.backgroundColor)
+                        "GRADIENT" -> androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(project.gradientStartColor), Color(project.gradientEndColor)))
+                        else -> Color.Black
+                    })
+                    .border(1.dp, Color.White.copy(alpha = .72f), RoundedCornerShape(2.dp))
+                    .pointerInput(project.id) {
+                        detectTransformGestures { _, pan, gestureZoom, _ ->
+                            zoom = (zoom * gestureZoom).coerceIn(1f, 5f)
+                            panX = (panX + pan.x / size.width.coerceAtLeast(1) * 2f).coerceIn(-1.5f, 1.5f); panY = (panY - pan.y / size.height.coerceAtLeast(1) * 2f).coerceIn(-1.5f, 1.5f)
+                            onTransform(zoom, panX, panY)
+                        }
+                    }
+                    .pointerInput(project.id) {
+                        detectTapGestures(onDoubleTap = {
+                            zoom = 1f; panX = 0f; panY = 0f; onReset()
+                        })
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                if (hasMedia) Box(Modifier.fillMaxSize().graphicsLayer {
+                    scaleX = zoom; scaleY = zoom; translationX = panX * size.width / 2f; translationY = -panY * size.height / 2f
+                }) { playerView() }
+                else Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     ZelvoIcon("video", Modifier.size(32.dp), TextMuted)
-                    Spacer(Modifier.height(8.dp))
-                    ZelvoText("Preview", TextMuted, 12)
+                    Spacer(Modifier.height(8.dp)); ZelvoText("Preview", TextMuted, 12)
                 }
             }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+            ZelvoText(project.aspectRatio, TextMuted, 9, FontWeight.Medium)
+            Spacer(Modifier.width(10.dp))
+            ZelvoText(project.fitMode.lowercase().replaceFirstChar { it.uppercase() }, TextMuted, 9)
+            Spacer(Modifier.width(12.dp))
+            ZelvoText("Reset", Accent, 10, FontWeight.Bold, Modifier.clickable {
+                zoom = 1f; panX = 0f; panY = 0f; onReset()
+            }.padding(4.dp))
         }
     }
 }
@@ -494,7 +547,7 @@ private fun ToolPanel(
     onApply: (String, String?) -> Unit
 ) {
     var amount by remember(title) { mutableFloatStateOf(1f) }
-    var choice by remember(title) { mutableStateOf("Fade") }
+    var choice by remember(title) { mutableStateOf(if (title == "Canvas") "9:16" else "Fade") }
     val action = when (title) {
         "Trim" -> "trimStart"
         "Speed" -> "speed"
@@ -542,17 +595,64 @@ private fun ToolPanel(
                 PanelSlider(amount, 0f, 2f) { amount = it }
             }
             "Canvas" -> {
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("9:16","16:9","1:1","4:5","3:4","4:3").forEach { ratio ->
-                        Column(Modifier.width(52.dp).clickable { choice = ratio }.background(if(choice==ratio) AccentSoft else SurfaceRaised, RoundedCornerShape(9.dp)).padding(7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            ZelvoIcon("grid", tint = if(choice==ratio) Accent else TextMuted)
-                            ZelvoText(ratio, if(choice==ratio) Accent else TextPrimary, 9)
+                var tab by remember { mutableStateOf("Ratio") }
+                var fit by remember { mutableStateOf("FIT") }
+                var background by remember { mutableStateOf("BLUR") }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ToolChip("Ratio", tab == "Ratio") { tab = "Ratio" }
+                    ToolChip("Platform", tab == "Platform") { tab = "Platform" }
+                }
+                Spacer(Modifier.height(9.dp))
+                if (tab == "Ratio") {
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        (CanvasPresets.all.map { it.ratio } + "Original").forEach { ratio ->
+                            Column(
+                                Modifier.width(62.dp).clickable { choice = ratio }
+                                    .background(if (choice == ratio) AccentSoft else SurfaceRaised, RoundedCornerShape(9.dp))
+                                    .border(1.dp, if (choice == ratio) Accent else Stroke, RoundedCornerShape(9.dp))
+                                    .padding(7.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                ZelvoIcon("crop", tint = if (choice == ratio) Accent else TextMuted, modifier = Modifier.size(17.dp))
+                                ZelvoText(ratio, if (choice == ratio) Accent else TextPrimary, 9, FontWeight.Bold)
+                                val preset = CanvasPresets.find(ratio)
+                                ZelvoText(if (preset == null) "Source" else "${preset.width}×${preset.height}", TextMuted, 6)
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    ZelvoText(CanvasPresets.find(choice)?.platform ?: "Keep source video dimensions", TextMuted, 9)
+                } else {
+                    val platforms = listOf(
+                        "TikTok" to "9:16", "YouTube" to "16:9", "YouTube Shorts" to "9:16",
+                        "Instagram Reels" to "9:16", "Instagram Post" to "1:1", "Instagram Story" to "9:16",
+                        "Facebook" to "16:9", "WhatsApp Status" to "9:16", "Pinterest" to "2:3"
+                    )
+                    Column(Modifier.fillMaxWidth().heightIn(max = 120.dp).verticalScroll(rememberScrollState())) {
+                        platforms.chunked(3).forEach { row ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                row.forEach { item -> ToolChip(item.first, choice == item.second) { choice = item.second } }
+                            }
                         }
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ToolChip("Blur background") { choice = "Blur" }
-                    ToolChip("Color background") { choice = "Color" }
+                Spacer(Modifier.height(8.dp))
+                ZelvoText("Video fit", TextMuted, 9, FontWeight.Bold)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    listOf("FIT", "FILL", "STRETCH").forEach { mode ->
+                        ToolChip(mode.lowercase().replaceFirstChar { it.uppercase() }, fit == mode) { fit = mode }
+                    }
+                }
+                Spacer(Modifier.height(7.dp))
+                ZelvoText("Empty canvas background", TextMuted, 9, FontWeight.Bold)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("BLUR", "COLOR", "GRADIENT", "IMAGE").forEach { mode ->
+                        ToolChip(mode.lowercase().replaceFirstChar { it.uppercase() }, background == mode) { background = mode }
+                    }
+                }
+                if (background == "BLUR") {
+                    ZelvoText("Blur intensity", TextMuted, 9)
+                    PanelSlider(amount.coerceIn(0f, 40f), 0f, 40f) { amount = it }
                 }
             }
             "Text" -> {
@@ -592,12 +692,13 @@ private fun ToolPanel(
             RoundIconButton("check", {
                 val value = when(title) {
                     "Speed","Volume","Adjust" -> amount.toString()
-                    "Canvas","Filter","Transition","Sticker" -> choice
+                    "Canvas" -> "$choice|$fit|$background"
+                    "Filter","Transition","Sticker" -> choice
                     "Text" -> textValue
                     else -> null
                 }
                 val mapped = when(title) {
-                    "Canvas" -> "aspect"
+                    "Canvas" -> "canvasSettings"
                     "Filter" -> "filter"
                     "Adjust" -> "brightness"
                     "Sticker" -> "sticker"

@@ -5,6 +5,7 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import com.zelvo.editor.data.model.EditorProject
+import com.zelvo.editor.data.model.CanvasPresets
 import com.zelvo.editor.data.model.TimelineClip
 import com.zelvo.editor.data.model.TrackKind
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -90,18 +91,39 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         } catch (_: Exception) { 0L } finally { runCatching { retriever.release() } }
     }
 
+    private fun videoDimensions(uri: Uri): Pair<Int, Int> {
+        val retriever = MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(getApplication<Application>(), uri)
+            var width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
+            var height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
+            val rotation = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+            if (rotation % 180 != 0) { val swap = width; width = height; height = swap }
+            width to height
+        } catch (_: Exception) { 0 to 0 } finally { runCatching { retriever.release() } }
+    }
+
     fun addMedia(uri: Uri) {
         val context = getApplication<Application>()
         val mime = context.contentResolver.getType(uri)
         val kind = if (mime?.startsWith("image/") == true) TrackKind.PHOTO else TrackKind.VIDEO
         val duration = if (kind == TrackKind.VIDEO) durationOf(uri) else 5000L
+        val firstVideo = kind == TrackKind.VIDEO && _uiState.value.project.clips.none { it.kind == TrackKind.VIDEO }
+        val dimensions = if (kind == TrackKind.VIDEO) videoDimensions(uri) else 0 to 0
         snapshot()
         val clip = TimelineClip(
             uri = uri.toString(), kind = kind, sourceDurationMs = duration,
             trimEndMs = duration.coerceAtLeast(1L),
             startMs = _uiState.value.project.clips.filter { it.kind == kind }.maxOfOrNull { it.endOnTimelineMs } ?: 0L
         )
-        updateProject { it.copy(clips = it.clips + clip) }
+        updateProject { project ->
+            val updated = project.copy(clips = project.clips + clip)
+            if (firstVideo && dimensions.first > 0 && dimensions.second > 0) {
+                val ratio = if (dimensions.second >= dimensions.first) "9:16" else "16:9"
+                val preset = CanvasPresets.find(ratio)!!
+                updated.copy(aspectRatio = ratio, width = preset.width, height = preset.height)
+            } else updated
+        }
         _uiState.value = _uiState.value.copy(selectedClipId = clip.id)
     }
 
@@ -159,8 +181,34 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             "saturation" -> selected?.let { clip -> snapshot(); updateClip(clip.id) { it.copy(saturation = (it.saturation + .1f).coerceIn(0f, 2f)) } }
             "aspect" -> value?.let { ratio ->
                 snapshot()
-                val size = when (ratio) { "16:9" -> 1920 to 1080; "1:1" -> 1080 to 1080; "4:5" -> 1080 to 1350; "3:4" -> 1080 to 1440; "4:3" -> 1440 to 1080; else -> 1080 to 1920 }
+                val source = _uiState.value.project.clips.firstOrNull { it.kind == TrackKind.VIDEO }
+                val dimensions = source?.let { videoDimensions(Uri.parse(it.uri)) } ?: (0 to 0)
+                val size = if (ratio == "Original" && dimensions.first > 0 && dimensions.second > 0) {
+                    CanvasPresets.even(dimensions.first) to CanvasPresets.even(dimensions.second)
+                } else {
+                    val preset = CanvasPresets.find(ratio) ?: CanvasPresets.find("9:16")!!
+                    preset.width to preset.height
+                }
                 updateProject { it.copy(aspectRatio = ratio, width = size.first, height = size.second) }
+            }
+            "fitMode" -> value?.let { mode ->
+                if (mode in listOf("FIT", "FILL", "STRETCH")) { snapshot(); updateProject { it.copy(fitMode = mode) } }
+            }
+            "backgroundMode" -> value?.let { mode ->
+                if (mode in listOf("BLUR", "COLOR", "GRADIENT", "IMAGE")) { snapshot(); updateProject { it.copy(backgroundMode = mode) } }
+            }
+            "backgroundColor" -> value?.toLongOrNull()?.let { color ->
+                snapshot(); updateProject { it.copy(backgroundColor = color) }
+            }
+            "blurIntensity" -> value?.toFloatOrNull()?.let { amount ->
+                snapshot(); updateProject { it.copy(blurIntensity = amount.coerceIn(0f, 40f)) }
+            }
+            "canvasReset" -> {
+                snapshot(); updateProject { it.copy(canvasZoom = 1f, canvasOffsetX = 0f, canvasOffsetY = 0f) }
+            }
+            "canvasTransform" -> {
+                val parts = value?.split(",") ?: emptyList()
+                if (parts.size == 3) updateProject { it.copy(canvasZoom = (parts[0].toFloatOrNull() ?: 1f).coerceIn(1f, 5f), canvasOffsetX = parts[1].toFloatOrNull() ?: 0f, canvasOffsetY = parts[2].toFloatOrNull() ?: 0f) }
             }
             "text", "sticker" -> {
                 snapshot()

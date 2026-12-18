@@ -6,6 +6,37 @@ import org.json.JSONObject
 import java.util.UUID
 
 enum class TrackKind { VIDEO, PHOTO, AUDIO, TEXT, STICKER }
+enum class CanvasFitMode { FIT, FILL, STRETCH }
+enum class CanvasBackgroundMode { BLUR, COLOR, GRADIENT, IMAGE }
+
+data class CanvasPreset(val ratio: String, val width: Int, val height: Int, val platform: String) {
+    val aspect: Float get() = width.toFloat() / height.toFloat()
+}
+
+object CanvasPresets {
+    val all = listOf(
+        CanvasPreset("9:16",1080,1920,"TikTok · Reels · Shorts · Status"),
+        CanvasPreset("16:9",1920,1080,"YouTube · Facebook · TV"),
+        CanvasPreset("1:1",1080,1080,"Instagram Post"),
+        CanvasPreset("4:5",1080,1350,"Instagram Feed · Facebook Feed"),
+        CanvasPreset("3:4",1080,1440,"Pinterest · Instagram"),
+        CanvasPreset("4:3",1440,1080,"Classic video"),
+        CanvasPreset("21:9",2560,1080,"Cinematic"),
+        CanvasPreset("2:3",1080,1620,"Pinterest Pin")
+    )
+    fun find(ratio: String): CanvasPreset? = all.firstOrNull { it.ratio == ratio }
+    fun closest(width: Int, height: Int): CanvasPreset {
+        val portrait = height >= width
+        val input = if (portrait) width.toFloat()/height.coerceAtLeast(1) else width.toFloat()/height.coerceAtLeast(1)
+        return all.minByOrNull { kotlin.math.abs(kotlin.math.ln(it.aspect / input)) } ?: all[if(portrait) 0 else 1]
+    }
+    fun dimensions(ratio: String, sourceWidth: Int, sourceHeight: Int): Pair<Int,Int> {
+        if (ratio == "Original" && sourceWidth > 0 && sourceHeight > 0) return even(sourceWidth) to even(sourceHeight)
+        val p = find(ratio) ?: all[0]
+        return p.width to p.height
+    }
+    fun even(value: Int): Int = (value.coerceAtLeast(2) / 2) * 2
+}
 
 data class TimelineClip(
     val id: String = UUID.randomUUID().toString(),
@@ -39,12 +70,27 @@ data class EditorProject(
     val aspectRatio: String = "9:16",
     val width: Int = 1080,
     val height: Int = 1920,
+    val fitMode: String = CanvasFitMode.FIT.name,
+    val backgroundMode: String = CanvasBackgroundMode.BLUR.name,
+    val backgroundColor: Long = 0xFF000000,
+    val gradientStartColor: Long = 0xFF24243E,
+    val gradientEndColor: Long = 0xFF302B63,
+    val backgroundImageUri: String = "",
+    val blurIntensity: Float = 24f,
+    val canvasZoom: Float = 1f,
+    val canvasOffsetX: Float = 0f,
+    val canvasOffsetY: Float = 0f,
     val clips: List<TimelineClip> = emptyList(),
     val playheadMs: Long = 0L
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id); put("name", name); put("aspectRatio", aspectRatio)
-        put("width", width); put("height", height); put("playheadMs", playheadMs)
+        put("width", width); put("height", height); put("fitMode", fitMode)
+        put("backgroundMode", backgroundMode); put("backgroundColor", backgroundColor)
+        put("gradientStartColor", gradientStartColor); put("gradientEndColor", gradientEndColor)
+        put("backgroundImageUri", backgroundImageUri); put("blurIntensity", blurIntensity.toDouble())
+        put("canvasZoom", canvasZoom.toDouble()); put("canvasOffsetX", canvasOffsetX.toDouble())
+        put("canvasOffsetY", canvasOffsetY.toDouble()); put("playheadMs", playheadMs)
         put("clips", JSONArray().also { array ->
             clips.forEach { clip ->
                 array.put(JSONObject().apply {
@@ -70,26 +116,17 @@ data class EditorProject(
                 val c = array.optJSONObject(index) ?: return@mapNotNull null
                 runCatching {
                     TimelineClip(
-                        id = c.optString("id", UUID.randomUUID().toString()),
-                        uri = c.getString("uri"),
+                        id = c.optString("id", UUID.randomUUID().toString()), uri = c.getString("uri"),
                         kind = TrackKind.valueOf(c.optString("kind", "VIDEO")),
-                        sourceDurationMs = c.optLong("sourceDurationMs"),
-                        startMs = c.optLong("startMs"),
-                        trimStartMs = c.optLong("trimStartMs"),
-                        trimEndMs = c.optLong("trimEndMs"),
-                        speed = c.optDouble("speed", 1.0).toFloat(),
-                        volume = c.optDouble("volume", 1.0).toFloat(),
-                        rotation = c.optInt("rotation"),
-                        flipHorizontal = c.optBoolean("flipHorizontal"),
-                        flipVertical = c.optBoolean("flipVertical"),
-                        brightness = c.optDouble("brightness").toFloat(),
-                        contrast = c.optDouble("contrast", 1.0).toFloat(),
-                        saturation = c.optDouble("saturation", 1.0).toFloat(),
-                        text = c.optString("text"),
-                        textColor = c.optLong("textColor", 0xFFFFFFFF),
+                        sourceDurationMs = c.optLong("sourceDurationMs"), startMs = c.optLong("startMs"),
+                        trimStartMs = c.optLong("trimStartMs"), trimEndMs = c.optLong("trimEndMs"),
+                        speed = c.optDouble("speed", 1.0).toFloat(), volume = c.optDouble("volume", 1.0).toFloat(),
+                        rotation = c.optInt("rotation"), flipHorizontal = c.optBoolean("flipHorizontal"),
+                        flipVertical = c.optBoolean("flipVertical"), brightness = c.optDouble("brightness").toFloat(),
+                        contrast = c.optDouble("contrast", 1.0).toFloat(), saturation = c.optDouble("saturation", 1.0).toFloat(),
+                        text = c.optString("text"), textColor = c.optLong("textColor", 0xFFFFFFFF),
                         textSizeSp = c.optDouble("textSizeSp", 28.0).toFloat(),
-                        animation = c.optString("animation", "None"),
-                        transition = c.optString("transition", "None")
+                        animation = c.optString("animation", "None"), transition = c.optString("transition", "None")
                     )
                 }.getOrNull()
             }
@@ -97,14 +134,21 @@ data class EditorProject(
                 id = json.optString("id", UUID.randomUUID().toString()),
                 name = json.optString("name", "Untitled project"),
                 aspectRatio = json.optString("aspectRatio", "9:16"),
-                width = json.optInt("width", 1080),
-                height = json.optInt("height", 1920),
-                clips = clips,
-                playheadMs = json.optLong("playheadMs")
+                width = json.optInt("width", 1080), height = json.optInt("height", 1920),
+                fitMode = json.optString("fitMode", CanvasFitMode.FIT.name),
+                backgroundMode = json.optString("backgroundMode", CanvasBackgroundMode.BLUR.name),
+                backgroundColor = json.optLong("backgroundColor", 0xFF000000),
+                gradientStartColor = json.optLong("gradientStartColor", 0xFF24243E),
+                gradientEndColor = json.optLong("gradientEndColor", 0xFF302B63),
+                backgroundImageUri = json.optString("backgroundImageUri", ""),
+                blurIntensity = json.optDouble("blurIntensity", 24.0).toFloat(),
+                canvasZoom = json.optDouble("canvasZoom", 1.0).toFloat(),
+                canvasOffsetX = json.optDouble("canvasOffsetX").toFloat(),
+                canvasOffsetY = json.optDouble("canvasOffsetY").toFloat(),
+                clips = clips, playheadMs = json.optLong("playheadMs")
             )
         }
     }
 }
 
-fun Uri.isVideo(mimeType: String?): Boolean =
-    mimeType?.startsWith("video/") == true
+fun Uri.isVideo(mimeType: String?): Boolean = mimeType?.startsWith("video/") == true

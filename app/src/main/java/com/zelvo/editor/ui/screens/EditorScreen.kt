@@ -1179,7 +1179,7 @@ private fun applyFilterToBitmap(source: Bitmap, preset: VideoFilterPreset, inten
 @Composable
 private fun FilterIntensitySlider(value: Float, onValue: (Float) -> Unit) {
     Box(
-        Modifier.fillMaxWidth().height(34.dp)
+        Modifier.fillMaxWidth().height(28.dp)
             .pointerInput(Unit) {
                 detectDragGestures { change, _ ->
                     change.consume()

@@ -145,7 +145,14 @@ fun EditorScreen(
     LaunchedEffect(playableUris) {
         if (playableUris.isNotEmpty()) {
             MediaEngine.setPlaylist(player, playableUris)
-            state.project.clips.filter { it.kind == TrackKind.VIDEO || it.kind == TrackKind.PHOTO }.sortedBy { it.startMs }.firstOrNull()?.let { player.setPlaybackSpeed(it.speed.coerceIn(.25f, 4f)) }
+            val items = state.project.clips.filter { it.kind == TrackKind.VIDEO || it.kind == TrackKind.PHOTO }.sortedBy { it.startMs }
+            val index = items.indexOfLast { it.startMs <= currentPosition }.coerceAtLeast(0)
+            items.getOrNull(index)?.let { clip ->
+                player.setPlaybackSpeed(clip.speed.coerceIn(.25f, 4f))
+                val sourcePosition = (clip.trimStartMs + ((currentPosition - clip.startMs).coerceAtLeast(0L) * clip.speed).toLong())
+                    .coerceIn(clip.trimStartMs, clip.trimEndMs)
+                player.seekTo(index, sourcePosition)
+            }
         } else player.clearMediaItems()
     }
     DisposableEffect(player, state.project.clips) {
@@ -733,7 +740,7 @@ private fun ToolOptionItem(
     ) {
         ZelvoIcon(icon, tint = if (selected) Accent else TextMuted, modifier = Modifier.size(24.dp))
         Spacer(Modifier.height(3.dp))
-        ZelvoText(label, if (selected) Accent else TextPrimary, 11, FontWeight.Medium, maxLines = 1)
+        ZelvoText(label, if (selected) Accent else TextPrimary, 11, FontWeight.Medium)
     }
 }
 

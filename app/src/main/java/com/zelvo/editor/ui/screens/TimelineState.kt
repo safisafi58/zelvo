@@ -10,8 +10,11 @@ import androidx.compose.runtime.setValue
 @Stable
 class TimelineState(initialPixelsPerSecond: Float = 90f) {
     var positionMs by mutableLongStateOf(0L)
-    var pixelsPerSecond by mutableFloatStateOf(initialPixelsPerSecond.coerceIn(10f, 500f))
-        set(value) { field = value.coerceIn(10f, 500f) }
+    private var scaleState by mutableFloatStateOf(initialPixelsPerSecond.coerceIn(10f, 500f))
+    var pixelsPerSecond: Float
+        get() = scaleState
+        set(value) { scaleState = value.coerceIn(10f, 500f) }
+    var scrollPx by mutableFloatStateOf(0f)
     var isUserSeeking by mutableStateOf(false)
     val pixelsPerMs: Float get() = pixelsPerSecond / 1000f
     fun timeToPixels(timeMs: Long): Float = timeMs.coerceAtLeast(0L) * pixelsPerMs

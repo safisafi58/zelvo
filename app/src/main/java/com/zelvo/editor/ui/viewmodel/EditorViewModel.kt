@@ -131,9 +131,21 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         val duration = durationOf(uri)
         snapshot()
         val clip = TimelineClip(uri = uri.toString(), kind = TrackKind.AUDIO,
-            sourceDurationMs = duration, trimEndMs = duration.coerceAtLeast(1L))
+            sourceDurationMs = duration, trimEndMs = duration.coerceAtLeast(1L),
+            startMs = _uiState.value.project.playheadMs, fadeInMs = 250L, fadeOutMs = 500L)
         updateProject { it.copy(clips = it.clips + clip) }
         _uiState.value = _uiState.value.copy(selectedClipId = clip.id)
+    }
+
+    fun addVoiceOver(uri: Uri, startMs: Long) {
+        val duration = durationOf(uri)
+        if (duration <= 0L) return
+        snapshot()
+        val clip = TimelineClip(uri = uri.toString(), kind = TrackKind.VOICE_OVER,
+            sourceDurationMs = duration, trimEndMs = duration, startMs = startMs.coerceAtLeast(0L),
+            fadeInMs = 120L, fadeOutMs = 180L)
+        updateProject { it.copy(clips = it.clips + clip) }
+        _uiState.value = _uiState.value.copy(selectedClipId = clip.id, message = "Voice-over added to timeline")
     }
 
     private fun updateProject(transform: (EditorProject) -> EditorProject) {
@@ -153,6 +165,13 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             snapshot(); updateClip(id) { it.copy(startMs = start.coerceAtLeast(0L)) }; return
         }
         if (action == "audioUri") { value?.let { addAudio(Uri.parse(it)) }; return }
+        if (action == "voiceUri") {
+            value?.let { encoded ->
+                val parts = encoded.split("|", limit = 2)
+                addVoiceOver(Uri.parse(parts[0]), parts.getOrNull(1)?.toLongOrNull() ?: _uiState.value.project.playheadMs)
+            }
+            return
+        }
         val selected = _uiState.value.project.clips.firstOrNull { it.id == _uiState.value.selectedClipId }
         when (action) {
             "undo" -> undo()
@@ -172,6 +191,8 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             "merge" -> mergeSelected()
             "speed" -> selected?.let { clip -> snapshot(); updateClip(clip.id) { it.copy(speed = (value?.toFloatOrNull() ?: 1f).coerceIn(.25f, 4f)) } }
             "volume" -> selected?.let { clip -> snapshot(); updateClip(clip.id) { it.copy(volume = (value?.toFloatOrNull() ?: 1f).coerceIn(0f, 2f)) } }
+            "fadeIn" -> selected?.let { clip -> snapshot(); updateClip(clip.id) { it.copy(fadeInMs = (value?.toLongOrNull() ?: 500L).coerceIn(0L, 10000L)) } }
+            "fadeOut" -> selected?.let { clip -> snapshot(); updateClip(clip.id) { it.copy(fadeOutMs = (value?.toLongOrNull() ?: 500L).coerceIn(0L, 10000L)) } }
             "rotate" -> selected?.let { clip -> snapshot(); updateClip(clip.id) { it.copy(rotation = (it.rotation + 90) % 360) } }
             "flip" -> selected?.let { clip -> snapshot(); updateClip(clip.id) { it.copy(flipHorizontal = !it.flipHorizontal) } }
             "trimStart" -> selected?.let { clip -> snapshot(); updateClip(clip.id) { it.copy(trimStartMs = (it.trimStartMs + 500).coerceAtMost(it.trimEndMs - 250)) } }

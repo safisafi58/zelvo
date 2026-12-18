@@ -5,7 +5,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
-enum class TrackKind { VIDEO, PHOTO, AUDIO, TEXT, STICKER }
+enum class TrackKind { VIDEO, PHOTO, AUDIO, VOICE_OVER, TEXT, STICKER }
 enum class CanvasFitMode { FIT, FILL, STRETCH }
 enum class CanvasBackgroundMode { BLUR, COLOR, GRADIENT, IMAGE }
 
@@ -48,6 +48,8 @@ data class TimelineClip(
     val trimEndMs: Long = sourceDurationMs,
     val speed: Float = 1f,
     val volume: Float = 1f,
+    val fadeInMs: Long = 0L,
+    val fadeOutMs: Long = 0L,
     val rotation: Int = 0,
     val flipHorizontal: Boolean = false,
     val flipVertical: Boolean = false,
@@ -98,6 +100,7 @@ data class EditorProject(
                     put("sourceDurationMs", clip.sourceDurationMs); put("startMs", clip.startMs)
                     put("trimStartMs", clip.trimStartMs); put("trimEndMs", clip.trimEndMs)
                     put("speed", clip.speed.toDouble()); put("volume", clip.volume.toDouble())
+                    put("fadeInMs", clip.fadeInMs); put("fadeOutMs", clip.fadeOutMs)
                     put("rotation", clip.rotation); put("flipHorizontal", clip.flipHorizontal)
                     put("flipVertical", clip.flipVertical); put("brightness", clip.brightness.toDouble())
                     put("contrast", clip.contrast.toDouble()); put("saturation", clip.saturation.toDouble())
@@ -121,6 +124,7 @@ data class EditorProject(
                         sourceDurationMs = c.optLong("sourceDurationMs"), startMs = c.optLong("startMs"),
                         trimStartMs = c.optLong("trimStartMs"), trimEndMs = c.optLong("trimEndMs"),
                         speed = c.optDouble("speed", 1.0).toFloat(), volume = c.optDouble("volume", 1.0).toFloat(),
+                        fadeInMs = c.optLong("fadeInMs", 0L), fadeOutMs = c.optLong("fadeOutMs", 0L),
                         rotation = c.optInt("rotation"), flipHorizontal = c.optBoolean("flipHorizontal"),
                         flipVertical = c.optBoolean("flipVertical"), brightness = c.optDouble("brightness").toFloat(),
                         contrast = c.optDouble("contrast", 1.0).toFloat(), saturation = c.optDouble("saturation", 1.0).toFloat(),

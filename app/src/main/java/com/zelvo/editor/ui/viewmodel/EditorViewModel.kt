@@ -159,6 +159,77 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     fun perform(action: String, value: String? = null) {
         if (action == "select") { _uiState.value = _uiState.value.copy(selectedClipId = value); return }
         if (action == "playhead") { _uiState.value = _uiState.value.copy(project = _uiState.value.project.copy(playheadMs = value?.toLongOrNull() ?: 0L)); return }
+        if (action == "trimAtPlayhead") {
+            val parts = value.orEmpty().split("|")
+            if (parts.size == 3) {
+                val clipId = parts[0]
+                val rightId = parts[1]
+                val cutTimelineMs = parts[2].toLongOrNull()
+                val clip = _uiState.value.project.clips.firstOrNull { it.id == clipId }
+                if (clip != null && cutTimelineMs != null &&
+                    cutTimelineMs > clip.startMs && cutTimelineMs < clip.endOnTimelineMs &&
+                    (clip.kind == TrackKind.VIDEO || clip.kind == TrackKind.PHOTO)
+                ) {
+                    val sourceCut = (clip.trimStartMs + ((cutTimelineMs - clip.startMs) * clip.speed).toLong())
+                        .coerceIn(clip.trimStartMs + 1L, clip.trimEndMs - 1L)
+                    if (sourceCut > clip.trimStartMs && sourceCut < clip.trimEndMs) {
+                        snapshot()
+                        val left = clip.copy(trimEndMs = sourceCut)
+                        val right = clip.copy(
+                            id = rightId,
+                            trimStartMs = sourceCut,
+                            startMs = cutTimelineMs
+                        )
+                        updateProject { project ->
+                            project.copy(clips = project.clips.flatMap { item ->
+                                if (item.id == clipId) listOf(left, right) else listOf(item)
+                            }, playheadMs = cutTimelineMs)
+                        }
+                        _uiState.value = _uiState.value.copy(selectedClipId = rightId)
+                    }
+                }
+            }
+            return
+        }
+        if (action == "trimDeleteLeft" || action == "trimDeleteRight") {
+            val parts = value.orEmpty().split("|")
+            if (parts.size == 3) {
+                val leftId = parts[0]
+                val rightId = parts[1]
+                val ripple = parts[2].toBooleanStrictOrNull() ?: true
+                val project = _uiState.value.project
+                val left = project.clips.firstOrNull { it.id == leftId }
+                val right = project.clips.firstOrNull { it.id == rightId }
+                if (left != null && right != null) {
+                    snapshot()
+                    val cut = right.startMs
+                    val originalStart = left.startMs
+                    val originalEnd = right.endOnTimelineMs
+                    val removedDuration = if (action == "trimDeleteLeft") cut - originalStart else originalEnd - cut
+                    val updated = when (action) {
+                        "trimDeleteLeft" -> project.clips.mapNotNull { clip ->
+                            when (clip.id) {
+                                leftId -> null
+                                rightId -> clip.copy(startMs = if (ripple) originalStart else cut)
+                                else -> if (ripple && clip.startMs >= cut) clip.copy(startMs = (clip.startMs - removedDuration).coerceAtLeast(0L)) else clip
+                            }
+                        }
+                        else -> project.clips.mapNotNull { clip ->
+                            when (clip.id) {
+                                rightId -> null
+                                leftId -> clip
+                                else -> if (ripple && clip.startMs >= originalEnd) clip.copy(startMs = (clip.startMs - removedDuration).coerceAtLeast(0L)) else clip
+                            }
+                        }
+                    }
+                    val newPlayhead = if (action == "trimDeleteLeft" && ripple) originalStart else cut
+                    updateProject { it.copy(clips = updated, playheadMs = newPlayhead) }
+                    _uiState.value = _uiState.value.copy(selectedClipId = if (action == "trimDeleteLeft") rightId else leftId)
+                }
+            }
+            publishHistory()
+            return
+        }
         if (action == "trimGestureStart") { snapshot(); return }
         if (action == "trimGestureEnd") return
         if (action == "trimGestureDelta") {

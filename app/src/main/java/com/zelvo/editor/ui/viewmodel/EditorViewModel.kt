@@ -211,14 +211,14 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
                             when (clip.id) {
                                 leftId -> null
                                 rightId -> clip.copy(startMs = if (ripple) originalStart else cut)
-                                else -> if (ripple && clip.startMs >= cut) clip.copy(startMs = (clip.startMs - removedDuration).coerceAtLeast(0L)) else clip
+                                else -> if (ripple && clip.startMs >= originalStart) clip.copy(startMs = (clip.startMs - removedDuration).coerceAtLeast(originalStart)) else clip
                             }
                         }
                         else -> project.clips.mapNotNull { clip ->
                             when (clip.id) {
                                 rightId -> null
                                 leftId -> clip
-                                else -> if (ripple && clip.startMs >= originalEnd) clip.copy(startMs = (clip.startMs - removedDuration).coerceAtLeast(0L)) else clip
+                                else -> if (ripple && clip.startMs >= cut) clip.copy(startMs = (clip.startMs - removedDuration).coerceAtLeast(cut)) else clip
                             }
                         }
                     }

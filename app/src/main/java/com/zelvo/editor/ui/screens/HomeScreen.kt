@@ -7,12 +7,15 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.runtime.Composable
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.zelvo.editor.ui.components.*
 import com.zelvo.editor.ui.theme.*
 
@@ -21,8 +24,13 @@ fun HomeScreen(
     projects: List<String>,
     onNewProject: () -> Unit,
     onOpenProject: (String) -> Unit,
-    onImport: () -> Unit
+    onImport: () -> Unit,
+    onProjectAction: (String, String, String?) -> Unit = { _, _, _ -> }
 ) {
+    var menuFor by remember { mutableStateOf<String?>(null) }
+    var renameFor by remember { mutableStateOf<String?>(null) }
+    var renameText by remember { mutableStateOf("") }
+
     Column(
         Modifier.fillMaxSize().background(Canvas).statusBarsPadding()
             .padding(horizontal = 16.dp, vertical = 12.dp)
@@ -37,7 +45,7 @@ fun HomeScreen(
         Spacer(Modifier.height(22.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             HomeCreateCard("Video", "video", Modifier.weight(1f), onImport)
-            HomeCreateCard("Photo", "photo", Modifier.weight(1f), onNewProject)
+            HomeCreateCard("Photo", "photo", Modifier.weight(1f), onImport)
             HomeCreateCard("Collage", "collage", Modifier.weight(1f), onNewProject)
         }
         Spacer(Modifier.height(26.dp))
@@ -65,13 +73,11 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 items(projects) { name ->
-                    Column(
-                        Modifier.fillMaxWidth().background(Surface, RoundedCornerShape(13.dp))
-                            .clickable { onOpenProject(name) }
-                    ) {
+                    Column(Modifier.fillMaxWidth().background(Surface, RoundedCornerShape(13.dp))) {
                         Box(
                             Modifier.fillMaxWidth().aspectRatio(1.35f)
-                                .background(SurfaceRaised, RoundedCornerShape(topStart = 13.dp, topEnd = 13.dp)),
+                                .background(SurfaceRaised, RoundedCornerShape(topStart = 13.dp, topEnd = 13.dp))
+                                .clickable { onOpenProject(name) },
                             contentAlignment = Alignment.Center
                         ) {
                             ZelvoIcon("video", Modifier.size(30.dp), TextMuted)
@@ -81,11 +87,49 @@ fun HomeScreen(
                                     .padding(horizontal = 6.dp, vertical = 3.dp)
                             ) { ZelvoText("00:00", Color.White, 9, FontWeight.Bold) }
                         }
-                        Row(Modifier.fillMaxWidth().padding(9.dp), verticalAlignment = Alignment.CenterVertically) {
-                            ZelvoText(name, TextPrimary, 12, FontWeight.SemiBold, Modifier.weight(1f))
-                            ZelvoText("⋮", TextMuted, 19, modifier = Modifier.clickable { })
+                        Row(Modifier.fillMaxWidth().padding(start = 9.dp, end = 6.dp, top = 5.dp, bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                            ZelvoText(name, TextPrimary, 12, FontWeight.SemiBold, Modifier.weight(1f).clickable { onOpenProject(name) })
+                            Box {
+                                ZelvoText("⋮", TextMuted, 20, modifier = Modifier.clickable { menuFor = if(menuFor == name) null else name }.padding(horizontal=5.dp))
+                                if (menuFor == name) {
+                                    Column(
+                                        Modifier.align(Alignment.TopEnd).width(116.dp).background(SurfaceSoft, RoundedCornerShape(9.dp))
+                                            .padding(5.dp)
+                                    ) {
+                                        listOf("Rename","Duplicate","Delete").forEach { item ->
+                                            ZelvoText(item, if(item=="Delete") Color(0xFFFF7777) else TextPrimary, 11,
+                                                modifier = Modifier.fillMaxWidth().clickable {
+                                                    menuFor = null
+                                                    if (item == "Rename") { renameFor = name; renameText = name }
+                                                    else onProjectAction(item.lowercase(), name, null)
+                                                }.padding(8.dp))
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
+                }
+            }
+        }
+    }
+    if (renameFor != null) {
+        Column(
+            Modifier.fillMaxWidth().background(Surface, RoundedCornerShape(14.dp)).padding(16.dp)
+        ) {
+            ZelvoText("Rename project", TextPrimary, 16, FontWeight.Bold)
+            Spacer(Modifier.height(12.dp))
+            BasicTextField(
+                value = renameText, onValueChange = { renameText = it },
+                modifier = Modifier.fillMaxWidth().background(SurfaceRaised, RoundedCornerShape(9.dp)).padding(12.dp),
+                textStyle = TextStyle(color = TextPrimary, fontSize = 14.sp)
+            )
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ToolChip("Cancel") { renameFor = null }
+                ToolChip("Rename", true) {
+                    renameFor?.let { onProjectAction("rename", it, renameText.trim()) }
+                    renameFor = null
                 }
             }
         }

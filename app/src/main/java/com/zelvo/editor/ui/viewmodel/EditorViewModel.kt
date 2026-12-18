@@ -171,6 +171,31 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.value = _uiState.value.copy(savedProjectNames = names.sorted(), message = "Project saved")
     }
 
+    fun manageProject(action: String, name: String, newName: String? = null) {
+        val projects = JSONObject(prefs.getString("projects", "{}") ?: "{}")
+        val names = prefs.getStringSet("names", emptySet()).orEmpty().toMutableSet()
+        val source = projects.optJSONObject(name) ?: return
+        when (action) {
+            "delete" -> { projects.remove(name); names.remove(name) }
+            "duplicate" -> {
+                var copyName = "$name Copy"
+                var suffix = 2
+                while (names.contains(copyName)) { copyName = "$name Copy $suffix"; suffix++ }
+                val copy = JSONObject(source.toString()).put("name", copyName)
+                projects.put(copyName, copy); names.add(copyName)
+            }
+            "rename" -> {
+                val target = newName?.trim().orEmpty()
+                if (target.isBlank() || target == name || names.contains(target)) return
+                projects.remove(name)
+                projects.put(target, JSONObject(source.toString()).put("name", target))
+                names.remove(name); names.add(target)
+            }
+        }
+        prefs.edit().putString("projects", projects.toString()).putStringSet("names", names).apply()
+        _uiState.value = _uiState.value.copy(savedProjectNames = names.sorted())
+    }
+
     fun openProject(name: String) {
         val json = runCatching { JSONObject(prefs.getString("projects", "{}") ?: "{}").getJSONObject(name) }.getOrNull() ?: return
         undoStack.clear(); redoStack.clear()

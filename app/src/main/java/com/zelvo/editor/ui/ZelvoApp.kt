@@ -60,7 +60,8 @@ fun ZelvoApp() {
             projects = state.savedProjectNames,
             onNewProject = { viewModel.newProject(); editing = true },
             onOpenProject = { name -> viewModel.openProject(name); editing = true },
-            onImport = { mediaPicker.launch(arrayOf("video/*", "image/*")) }
+            onImport = { mediaPicker.launch(arrayOf("video/*", "image/*")) },
+            onProjectAction = viewModel::manageProject
         )
     }
 }

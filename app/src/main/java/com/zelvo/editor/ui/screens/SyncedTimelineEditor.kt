@@ -211,6 +211,15 @@ private fun TimelineLaneRow(label: String, items: List<TimelineClip>, selectedId
                     TrimGestureHandle(Modifier.align(Alignment.CenterEnd), clip, false, pixelsPerSecond, onTrim, onSeek)
                 }
             }
+            val isSplitSeam = items.any { previous ->
+                previous.id != clip.id && kotlin.math.abs(previous.endOnTimelineMs - clip.startMs) <= 2L
+            }
+            if (isSplitSeam) {
+                Box(
+                    Modifier.offset(x = x).width(1.dp).fillMaxHeight()
+                        .background(Color.White.copy(alpha = .95f))
+                )
+            }
         }
     }
 }

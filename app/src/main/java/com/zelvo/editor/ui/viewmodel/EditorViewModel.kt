@@ -114,7 +114,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             "merge" -> mergeSelected()
             "speed" -> selected?.let { clip -> snapshot(); updateClip(clip.id) { it.copy(speed = (value?.toFloatOrNull() ?: 1f).coerceIn(.25f, 4f)) } }
             "volume" -> selected?.let { clip -> snapshot(); updateClip(clip.id) { it.copy(volume = (value?.toFloatOrNull() ?: 1f).coerceIn(0f, 2f)) } }
-            "rotate" -> selected?.let { clip -> snapshot(); updateClip(clip.id) { it.copy(rotation = (it.rotation + 90) % 360 } }
+            "rotate" -> selected?.let { clip -> snapshot(); updateClip(clip.id) { it.copy(rotation = (it.rotation + 90) % 360) } }
             "flip" -> selected?.let { clip -> snapshot(); updateClip(clip.id) { it.copy(flipHorizontal = !it.flipHorizontal) } }
             "trimStart" -> selected?.let { clip -> snapshot(); updateClip(clip.id) { it.copy(trimStartMs = (it.trimStartMs + 500).coerceAtMost(it.trimEndMs - 250)) } }
             "trimEnd" -> selected?.let { clip -> snapshot(); updateClip(clip.id) { it.copy(trimEndMs = (it.trimEndMs - 500).coerceAtLeast(it.trimStartMs + 250)) } }

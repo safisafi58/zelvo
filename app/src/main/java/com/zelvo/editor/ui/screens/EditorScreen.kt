@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.PlayerView
 import com.zelvo.editor.data.model.TimelineClip
 import com.zelvo.editor.data.model.TrackKind
@@ -56,6 +57,7 @@ import kotlin.math.roundToInt
 
 private data class EditorTool(val title: String, val icon: String)
 
+@OptIn(UnstableApi::class)
 @Composable
 fun EditorScreen(
     state: EditorUiState,

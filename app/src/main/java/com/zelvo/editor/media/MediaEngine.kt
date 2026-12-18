@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import androidx.media3.common.MediaItem
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.ProgressHolder
@@ -19,6 +20,7 @@ object MediaEngine {
         player.prepare()
     }
 
+    @OptIn(UnstableApi::class)
     fun exportClip(
         context: Context,
         uri: String,

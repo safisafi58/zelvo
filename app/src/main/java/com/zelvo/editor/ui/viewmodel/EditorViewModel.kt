@@ -415,7 +415,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
                 snapshot()
                 val source = _uiState.value.project.clips.firstOrNull { it.kind == TrackKind.VIDEO || it.kind == TrackKind.PHOTO }
                 val dimensions = source?.let { videoDimensions(Uri.parse(it.uri)) } ?: (0 to 0)
-                val size = if (ratio == "Original" && dimensions.first > 0 && dimensions.second > 0) {
+                val size = if ((ratio == "Original" || ratio == "Fit") && dimensions.first > 0 && dimensions.second > 0) {
                     CanvasPresets.even(dimensions.first) to CanvasPresets.even(dimensions.second)
                 } else {
                     val preset = CanvasPresets.find(ratio) ?: CanvasPresets.find("9:16")!!

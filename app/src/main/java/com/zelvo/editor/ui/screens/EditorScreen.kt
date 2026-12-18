@@ -16,6 +16,8 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -648,7 +650,8 @@ private fun PreviewStage(
     onReset: () -> Unit,
     playerView: @Composable () -> Unit
 ) {
-    val aspect = project.width.toFloat() / project.height.coerceAtLeast(1)
+    val targetAspect = project.width.toFloat() / project.height.coerceAtLeast(1)
+    val aspect by animateFloatAsState(targetAspect, animationSpec = tween(durationMillis = 250), label = "canvasAspect")
     var zoom by remember(project.id) { mutableFloatStateOf(project.canvasZoom.coerceIn(1f, 5f)) }
     var panX by remember(project.id) { mutableFloatStateOf(project.canvasOffsetX) }
     var panY by remember(project.id) { mutableFloatStateOf(project.canvasOffsetY) }

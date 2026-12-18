@@ -106,8 +106,11 @@ fun EditorScreen(
     var previewFilterName by remember { mutableStateOf("None") }
     var previewFilterIntensity by remember { mutableFloatStateOf(100f) }
 
-    val previewVideoClip = state.project.clips.firstOrNull { it.id == state.selectedClipId && (it.kind == TrackKind.VIDEO || it.kind == TrackKind.PHOTO) }
-        ?: state.project.clips.firstOrNull { (it.kind == TrackKind.VIDEO || it.kind == TrackKind.PHOTO) && currentPosition >= it.startMs && currentPosition <= it.endOnTimelineMs }
+    // The frame under the playhead always wins; selection is only a fallback outside clip ranges.
+    val previewVideoClip = state.project.clips.firstOrNull {
+        (it.kind == TrackKind.VIDEO || it.kind == TrackKind.PHOTO) &&
+            currentPosition >= it.startMs && currentPosition < it.endOnTimelineMs
+    } ?: state.project.clips.firstOrNull { it.id == state.selectedClipId && (it.kind == TrackKind.VIDEO || it.kind == TrackKind.PHOTO) }
         ?: state.project.clips.firstOrNull { it.kind == TrackKind.VIDEO || it.kind == TrackKind.PHOTO }
     val previewSourceTimeMs = previewVideoClip?.let { (it.trimStartMs + ((currentPosition - it.startMs).coerceAtLeast(0L) * it.speed).toLong()).coerceIn(it.trimStartMs, it.trimEndMs) } ?: 0L
 
@@ -279,10 +282,27 @@ fun EditorScreen(
                     val clip = items.getOrNull(index)
                     if (clip != null) {
                         player.setSeekParameters(if (released) SeekParameters.EXACT else SeekParameters.CLOSEST_SYNC)
-                        player.seekTo(index, ((timeMs - clip.startMs).coerceAtLeast(0L) * clip.speed).toLong().coerceAtMost(clip.trimEndMs - clip.trimStartMs))
+                        val sourcePosition = (clip.trimStartMs + ((timeMs - clip.startMs).coerceAtLeast(0L) * clip.speed).toLong())
+                            .coerceIn(clip.trimStartMs, clip.trimEndMs)
+                        player.seekTo(index, sourcePosition)
                         currentPosition = timeMs
                         timelineState.positionMs = timeMs
                         onAction("playhead", timeMs.toString())
+                    }
+                },
+                onTrim = { clipId, isLeft, deltaMs, phase ->
+                    when (phase) {
+                        0 -> {
+                            timelineWasPlaying = player.isPlaying
+                            if (timelineWasPlaying) player.pause()
+                            onAction("trimGestureStart", clipId)
+                        }
+                        1 -> onAction("trimGestureDelta", clipId + "|" + (if (isLeft) "left" else "right") + "|" + deltaMs)
+                        2 -> {
+                            onAction("trimGestureEnd", clipId)
+                            if (timelineWasPlaying) player.play()
+                            timelineWasPlaying = false
+                        }
                     }
                 }
             )

@@ -170,7 +170,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
                 if (clip != null && cutTimelineMs != null) {
                     val offsetMs = cutTimelineMs - clip.startMs
                     if (offsetMs >= MIN_CLIP_DURATION_MS && clip.durationMs - offsetMs >= MIN_CLIP_DURATION_MS) {
-                        val sourceCut = (clip.trimStartMs + (offsetMs * clip.speed).toLong())
+                        val sourceCut = (clip.trimStartMs + kotlin.math.ceil(offsetMs * clip.speed.toDouble()).toLong())
                             .coerceIn(clip.trimStartMs + 1L, clip.trimEndMs - 1L)
                         if (sourceCut > clip.trimStartMs && sourceCut < clip.trimEndMs) {
                             snapshot()
@@ -206,7 +206,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
                     cutTimelineMs - clip.startMs >= MIN_CLIP_DURATION_MS && clip.endOnTimelineMs - cutTimelineMs >= MIN_CLIP_DURATION_MS &&
                     (clip.kind == TrackKind.VIDEO || clip.kind == TrackKind.PHOTO)
                 ) {
-                    val sourceCut = (clip.trimStartMs + ((cutTimelineMs - clip.startMs) * clip.speed).toLong())
+                    val sourceCut = (clip.trimStartMs + kotlin.math.ceil((cutTimelineMs - clip.startMs) * clip.speed.toDouble()).toLong())
                         .coerceIn(clip.trimStartMs + 1L, clip.trimEndMs - 1L)
                     if (sourceCut > clip.trimStartMs && sourceCut < clip.trimEndMs) {
                         snapshot()
@@ -323,7 +323,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             "delete" -> selected?.let { snapshot(); updateProject { p -> p.copy(clips = p.clips.filterNot { c -> c.id == it.id }) }; selectClip(null) }
             "split" -> selected?.let { clip ->
                 val timelineOffset = _uiState.value.project.playheadMs - clip.startMs
-                val splitAt = (clip.trimStartMs + (timelineOffset * clip.speed).toLong())
+                val splitAt = (clip.trimStartMs + kotlin.math.ceil(timelineOffset * clip.speed.toDouble()).toLong())
                 if (timelineOffset >= MIN_CLIP_DURATION_MS &&
                     clip.durationMs - timelineOffset >= MIN_CLIP_DURATION_MS &&
                     splitAt > clip.trimStartMs && splitAt < clip.trimEndMs) {

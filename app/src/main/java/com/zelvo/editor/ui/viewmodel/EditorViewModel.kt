@@ -89,6 +89,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
 
     fun perform(action: String, value: String? = null) {
         if (action == "select") { _uiState.value = _uiState.value.copy(selectedClipId = value); return }
+        if (action == "playhead") { _uiState.value = _uiState.value.copy(project = _uiState.value.project.copy(playheadMs = value?.toLongOrNull() ?: 0L)); return }
         if (action.startsWith("move:")) {
             val id = action.removePrefix("move:")
             val start = value?.toLongOrNull() ?: return

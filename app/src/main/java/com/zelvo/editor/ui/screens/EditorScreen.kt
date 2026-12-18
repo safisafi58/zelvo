@@ -3,6 +3,8 @@ package com.zelvo.editor.ui.screens
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
 import android.media.MediaRecorder
 import android.net.Uri
 import android.os.Build
@@ -10,27 +12,30 @@ import android.provider.MediaStore
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.Player
 import androidx.media3.ui.PlayerView
 import com.zelvo.editor.data.model.TimelineClip
 import com.zelvo.editor.data.model.TrackKind
@@ -38,7 +43,11 @@ import com.zelvo.editor.media.MediaEngine
 import com.zelvo.editor.ui.components.*
 import com.zelvo.editor.ui.theme.*
 import com.zelvo.editor.ui.viewmodel.EditorUiState
+import kotlinx.coroutines.delay
 import java.io.File
+import kotlin.math.roundToInt
+
+private data class EditorTool(val title: String, val icon: String)
 
 @Composable
 fun EditorScreen(
@@ -53,20 +62,85 @@ fun EditorScreen(
     var recorder by remember { mutableStateOf<MediaRecorder?>(null) }
     var recordingFile by remember { mutableStateOf<File?>(null) }
     var recording by remember { mutableStateOf(false) }
-    fun exportSelectedClip() {
+    var playing by remember { mutableStateOf(false) }
+    var currentPosition by remember { mutableLongStateOf(state.project.playheadMs) }
+    var activeTool by remember { mutableStateOf<String?>(null) }
+    var exportSheet by remember { mutableStateOf(false) }
+    var exporting by remember { mutableStateOf(false) }
+    var exportProgress by remember { mutableIntStateOf(0) }
+    var exportedUri by remember { mutableStateOf<Uri?>(null) }
+    var exportResolution by remember { mutableStateOf("1080p") }
+    var exportFps by remember { mutableStateOf("30") }
+    var exportQuality by remember { mutableFloatStateOf(.82f) }
+    var textValue by remember { mutableStateOf("Your text") }
+
+    val tools = listOf(
+        EditorTool("Trim","trim"), EditorTool("Split","split"), EditorTool("Speed","speed"),
+        EditorTool("Volume","volume"), EditorTool("Music","music"), EditorTool("Text","text"),
+        EditorTool("Sticker","sticker"), EditorTool("Filter","filter"), EditorTool("Adjust","adjust"),
+        EditorTool("Transition","transition"), EditorTool("Canvas","grid"), EditorTool("Rotate","rotate"),
+        EditorTool("Crop","crop"), EditorTool("Flip","flip"), EditorTool("Reverse","reverse"),
+        EditorTool("Duplicate","duplicate"), EditorTool("Delete","delete"), EditorTool("Voice-over","mic")
+    )
+
+    val playableUris = remember(state.project.clips) {
+        state.project.clips.filter { it.kind == TrackKind.VIDEO || it.kind == TrackKind.PHOTO }
+            .sortedBy { it.startMs }.map { it.uri }
+    }
+    LaunchedEffect(playableUris) {
+        if (playableUris.isNotEmpty()) MediaEngine.setPlaylist(player, playableUris)
+        else player.clearMediaItems()
+    }
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
+        }
+        player.addListener(listener)
+        onDispose {
+            player.removeListener(listener)
+            runCatching { recorder?.stop() }
+            recorder?.release()
+            player.release()
+        }
+    }
+    LaunchedEffect(playing) {
+        while (playing) {
+            currentPosition = player.currentPosition.coerceAtLeast(0L)
+            onAction("playhead", currentPosition.toString())
+            delay(120)
+        }
+    }
+    LaunchedEffect(state.project) {
+        delay(500)
+        onAction("save", null)
+    }
+
+    val exportSelected: () -> Unit = {
         val clip = state.project.clips.firstOrNull { it.id == state.selectedClipId && it.kind == TrackKind.VIDEO }
             ?: state.project.clips.firstOrNull { it.kind == TrackKind.VIDEO }
         if (clip == null) {
             Toast.makeText(context, "Import a video before exporting.", Toast.LENGTH_SHORT).show()
         } else {
-            MediaEngine.exportClip(context, clip.uri,
-                onComplete = { file -> saveExportToGallery(context, file) },
-                onFailure = { error -> Toast.makeText(context, error.message ?: "Export failed", Toast.LENGTH_LONG).show() })
+            exporting = true
+            exportProgress = 0
+            MediaEngine.exportClip(
+                context, clip.uri,
+                onProgress = { exportProgress = it },
+                onComplete = { file ->
+                    exportedUri = saveExportToGallery(context, file)
+                    exporting = false
+                    exportProgress = 100
+                },
+                onFailure = { error ->
+                    exporting = false
+                    Toast.makeText(context, error.message ?: "Export failed", Toast.LENGTH_LONG).show()
+                }
+            )
         }
     }
     val storagePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) exportSelectedClip()
-        else Toast.makeText(context, "Storage permission is required to save exports on this Android version.", Toast.LENGTH_LONG).show()
+        if (granted) exportSelected()
+        else Toast.makeText(context, "Storage permission is required on this Android version.", Toast.LENGTH_LONG).show()
     }
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) {
@@ -84,168 +158,527 @@ fun EditorScreen(
                 }
                 recordingFile = file
                 recording = true
-            }
-        }
-    }
-    val playableUris = remember(state.project.clips) {
-        state.project.clips.filter { it.kind == TrackKind.VIDEO }.sortedBy { it.startMs }.map { it.uri }
-    }
-    LaunchedEffect(playableUris) {
-        if (playableUris.isNotEmpty()) MediaEngine.setPlaylist(player, playableUris)
-        else player.clearMediaItems()
-    }
-    DisposableEffect(player) {
-        onDispose {
-            runCatching { recorder?.stop() }
-            recorder?.release()
-            player.release()
+            }.onFailure { Toast.makeText(context, it.message ?: "Could not start recording", Toast.LENGTH_SHORT).show() }
         }
     }
 
-    Column(Modifier.fillMaxSize().background(Canvas).statusBarsPadding().padding(horizontal = 14.dp)) {
-        Spacer(Modifier.height(8.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            ZelvoText("‹", TextPrimary, 30, modifier = Modifier.clickable { onBack() })
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                ZelvoText(state.project.name, size = 16, weight = FontWeight.SemiBold)
-                ZelvoText("${state.project.aspectRatio}  •  ${state.project.clips.size} timeline items", TextMuted, 10)
-            }
-            ZelvoText("Save", Accent, 13, FontWeight.Bold, Modifier.clickable { onAction("save", null) })
-            Spacer(Modifier.width(12.dp))
-            ZelvoText("Export", Accent, 13, FontWeight.Bold, Modifier.clickable {
-                if (Build.VERSION.SDK_INT <= 28) {
-                    storagePermission.launch(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
-                } else {
-                    exportSelectedClip()
+    Box(Modifier.fillMaxSize().background(Canvas).statusBarsPadding()) {
+        Column(Modifier.fillMaxSize()) {
+            EditorTopBar(
+                ratio = exportResolution,
+                onBack = onBack,
+                onExport = { exportSheet = true }
+            )
+            PreviewStage(
+                ratio = state.project.aspectRatio,
+                hasMedia = playableUris.isNotEmpty(),
+                playerView = {
+                    AndroidView(
+                        factory = { PlayerView(it).apply { this.player = player; useController = false; resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT } },
+                        modifier = Modifier.fillMaxSize()
+                    )
                 }
-            })
-        }
-        Spacer(Modifier.height(12.dp))
-        Box(Modifier.fillMaxWidth().weight(1f).background(ColorBlack, RoundedCornerShape(18.dp)), contentAlignment = Alignment.Center) {
-            if (playableUris.isNotEmpty()) {
-                AndroidView(factory = { PlayerView(it).apply { this.player = player; useController = true } }, modifier = Modifier.fillMaxSize())
-            } else {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    ZelvoText("Preview", TextMuted, 13)
-                    ZelvoText("Import video to begin editing", TextMuted, 11)
-                }
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            ZelvoText("TIMELINE", TextMuted, 10, FontWeight.Bold)
+            )
+            PlaybackControls(
+                current = currentPosition,
+                total = state.project.clips.filter { it.kind == TrackKind.VIDEO || it.kind == TrackKind.PHOTO }.sumOf { it.durationMs },
+                playing = playing,
+                canUndo = state.undoAvailable,
+                canRedo = state.redoAvailable,
+                onPlay = { if (player.isPlaying) player.pause() else player.play() },
+                onUndo = { onAction("undo", null) },
+                onRedo = { onAction("redo", null) },
+                onFullscreen = { activeTool = "Fullscreen" }
+            )
+            TimelineEditor(
+                clips = state.project.clips,
+                selectedId = state.selectedClipId,
+                playhead = currentPosition,
+                onSelect = { onAction("select", it) },
+                onAdd = onImportMedia
+            )
             Spacer(Modifier.weight(1f))
-            ZelvoText("Undo", if (state.undoAvailable) Accent else TextMuted, 11, modifier = Modifier.clickable { onAction("undo", null) })
-            Spacer(Modifier.width(14.dp))
-            ZelvoText("Redo", if (state.redoAvailable) Accent else TextMuted, 11, modifier = Modifier.clickable { onAction("redo", null) })
-        }
-        Spacer(Modifier.height(6.dp))
-        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 174.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(state.project.clips, key = { it.id }) { clip ->
-                TimelineClipRow(clip, clip.id == state.selectedClipId,
-                    onSelect = { onAction("select", clip.id) },
-                    onMove = { onAction("move:${clip.id}", it.toString()) })
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            listOf("9:16", "16:9", "1:1", "4:5").forEach { ratio ->
-                ToolChip(ratio, state.project.aspectRatio == ratio) { onAction("aspect", ratio) }
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            listOf("Trim In" to "trimStart", "Trim Out" to "trimEnd", "Split" to "split",
-                "Duplicate" to "duplicate", "Merge" to "merge", "Delete" to "delete",
-                "Rotate" to "rotate", "Flip" to "flip", "Undo" to "undo", "Redo" to "redo").forEach { (label, action) ->
-                ToolChip(label) { onAction(action, null) }
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            listOf("0.25x", "0.5x", "1x", "2x", "4x").forEach { speed ->
-                ToolChip(speed) { onAction("speed", speed.removeSuffix("x")) }
-            }
-            listOf("Brightness" to "brightness", "Contrast" to "contrast", "Saturation" to "saturation").forEach { (label, action) ->
-                ToolChip(label) { onAction(action, null) }
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            listOf("Fade", "Slide", "Zoom").forEach { transition -> ToolChip(transition) { onAction("transition", transition) } }
-            listOf("Fade In", "Slide In", "Zoom In").forEach { animation -> ToolChip(animation) { onAction("animation", animation) } }
-            ToolChip("Add Text") { onAction("text", "Your text") }
-        }
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ZelvoAction("＋ Media", Modifier.weight(1f), onImportMedia)
-            ZelvoAction("＋ Music", Modifier.weight(1f), onImportAudio)
-            ZelvoAction(if (recording) "Stop Voice" else "Voice-over", Modifier.weight(1f)) {
-                if (recording) {
-                    runCatching { recorder?.stop() }
-                    recorder?.release()
-                    recorder = null
-                    recording = false
-                    recordingFile?.let { onAction("audioUri", Uri.fromFile(it).toString()) }
-                    recordingFile = null
-                } else {
-                    micPermission.launch(android.Manifest.permission.RECORD_AUDIO)
+            if (activeTool == null) {
+                Row(
+                    Modifier.fillMaxWidth().background(Surface).horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 6.dp, vertical = 5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(1.dp)
+                ) {
+                    tools.forEach { tool ->
+                        IconLabel(tool.icon, tool.title, false) {
+                            if (tool.title == "Music") onImportAudio()
+                            else if (tool.title == "Voice-over") {
+                                if (recording) {
+                                    runCatching { recorder?.stop() }
+                                    recorder?.release(); recorder = null; recording = false
+                                    recordingFile?.let { onAction("audioUri", Uri.fromFile(it).toString()) }
+                                    recordingFile = null
+                                } else micPermission.launch(android.Manifest.permission.RECORD_AUDIO)
+                            } else if (tool.title == "Export") exportSheet = true
+                            else activeTool = tool.title
+                        }
+                    }
                 }
+            } else {
+                ToolPanel(
+                    title = activeTool!!,
+                    textValue = textValue,
+                    onTextChange = { textValue = it },
+                    onCancel = { activeTool = null },
+                    onApply = { action, value ->
+                        when (action) {
+                            "importMedia" -> onImportMedia()
+                            "importAudio" -> onImportAudio()
+                            else -> onAction(action, value)
+                        }
+                        activeTool = null
+                    }
+                )
             }
         }
-        Spacer(Modifier.height(8.dp))
+
+        if (exportSheet || exporting || exportedUri != null) {
+            ExportOverlay(
+                exporting = exporting,
+                progress = exportProgress,
+                exported = exportedUri != null,
+                resolution = exportResolution,
+                fps = exportFps,
+                quality = exportQuality,
+                onResolution = { exportResolution = it },
+                onFps = { exportFps = it },
+                onQuality = { exportQuality = it },
+                onClose = { exportSheet = false; if (!exporting) exportedUri = null },
+                onExport = {
+                    exportSheet = false
+                    if (Build.VERSION.SDK_INT <= 28) storagePermission.launch(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                    else exportSelected()
+                },
+                onShare = { target ->
+                    exportedUri?.let { shareVideo(context, it, target) }
+                }
+            )
+        }
     }
 }
 
-private val ColorBlack = androidx.compose.ui.graphics.Color(0xFF07080C)
-
 @Composable
-private fun TimelineClipRow(clip: TimelineClip, selected: Boolean, onSelect: () -> Unit, onMove: (Long) -> Unit) {
-    var dragOffset by remember(clip.id) { mutableFloatStateOf(0f) }
+private fun EditorTopBar(ratio: String, onBack: () -> Unit, onExport: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().background(if (selected) AccentSoft else Surface, RoundedCornerShape(10.dp))
-            .border(1.dp, if (selected) Accent else Stroke, RoundedCornerShape(10.dp))
-            .pointerInput(clip.id) {
-                detectDragGestures(onDragEnd = {
-                    onMove((clip.startMs + dragOffset.toLong()).coerceAtLeast(0L)); dragOffset = 0f
-                }) { change, amount -> change.consume(); dragOffset += amount.x * 35f }
-            }
-            .clickable(onClick = onSelect).padding(horizontal = 10.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().height(52.dp).background(Canvas).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        ZelvoText(clip.kind.name, if (selected) Accent else Cyan, 9, FontWeight.Bold)
-        Spacer(Modifier.width(9.dp))
-        Column(Modifier.weight(1f)) {
-            ZelvoText(if (clip.kind == TrackKind.TEXT) clip.text else clip.uri.substringAfterLast('/').take(24), size = 11)
-            ZelvoText("Start ${clip.startMs} ms  •  Duration ${clip.durationMs} ms", TextMuted, 9)
+        RoundIconButton("back", onBack)
+        Spacer(Modifier.weight(1f))
+        Box(Modifier.background(SurfaceRaised, RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 6.dp)) {
+            ZelvoText(ratio, TextPrimary, 10, FontWeight.Bold)
         }
-        ZelvoText("⋮", TextMuted, 16)
+        Spacer(Modifier.weight(1f))
+        Row(
+            Modifier.height(36.dp).background(Accent, RoundedCornerShape(10.dp))
+                .clickable(onClick = onExport).padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            ZelvoIcon("export", tint = Color(0xFF15170C), modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            ZelvoText("Export", Color(0xFF15170C), 12, FontWeight.Bold)
+        }
     }
 }
 
 @Composable
-private fun ToolChip(label: String, active: Boolean = false, onClick: () -> Unit) {
-    Box(Modifier.background(if (active) AccentSoft else SurfaceRaised, RoundedCornerShape(11.dp))
-        .border(1.dp, if (active) Accent else Stroke, RoundedCornerShape(11.dp))
-        .clickable(onClick = onClick).padding(horizontal = 11.dp, vertical = 9.dp)) {
-        ZelvoText(label, if (active) Accent else TextPrimary, 10, FontWeight.SemiBold)
+private fun PreviewStage(ratio: String, hasMedia: Boolean, playerView: @Composable () -> Unit) {
+    val aspect = when (ratio) {
+        "16:9" -> 16f/9f
+        "1:1" -> 1f
+        "4:5" -> 4f/5f
+        "3:4" -> 3f/4f
+        "4:3" -> 4f/3f
+        else -> 9f/16f
+    }
+    Box(
+        Modifier.fillMaxWidth().heightIn(max = 290.dp).padding(horizontal = 12.dp, vertical = 5.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            Modifier.fillMaxWidth().aspectRatio(aspect).clip(RoundedCornerShape(5.dp))
+                .background(Color.Black),
+            contentAlignment = Alignment.Center
+        ) {
+            if (hasMedia) playerView() else {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    ZelvoIcon("video", Modifier.size(32.dp), TextMuted)
+                    Spacer(Modifier.height(8.dp))
+                    ZelvoText("Preview", TextMuted, 12)
+                }
+            }
+        }
     }
 }
 
-private fun saveExportToGallery(context: Context, file: File) {
+@Composable
+private fun PlaybackControls(
+    current: Long, total: Long, playing: Boolean, canUndo: Boolean, canRedo: Boolean,
+    onPlay: () -> Unit, onUndo: () -> Unit, onRedo: () -> Unit, onFullscreen: () -> Unit
+) {
+    Row(
+        Modifier.fillMaxWidth().height(58.dp).padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        ZelvoText(formatTime(current), TextPrimary, 10, FontWeight.SemiBold)
+        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(42.dp).background(Accent, CircleShape).clickable(onClick = onPlay), contentAlignment = Alignment.Center) {
+                ZelvoIcon(if (playing) "pause" else "play", tint = Color(0xFF15170C), modifier = Modifier.size(20.dp))
+            }
+        }
+        RoundIconButton("undo", onUndo, if (canUndo) TextPrimary else TextMuted)
+        RoundIconButton("redo", onRedo, if (canRedo) TextPrimary else TextMuted)
+        RoundIconButton("fullscreen", onFullscreen)
+        ZelvoText(formatTime(total), TextMuted, 10, FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun TimelineEditor(
+    clips: List<TimelineClip>,
+    selectedId: String?,
+    playhead: Long,
+    onSelect: (String) -> Unit,
+    onAdd: () -> Unit
+) {
+    val scroll = rememberScrollState()
+    val context = LocalContext.current
+    val videoClips = clips.filter { it.kind == TrackKind.VIDEO || it.kind == TrackKind.PHOTO }.sortedBy { it.startMs }
+    val music = clips.filter { it.kind == TrackKind.AUDIO }
+    val texts = clips.filter { it.kind == TrackKind.TEXT }
+    val stickers = clips.filter { it.kind == TrackKind.STICKER }
+    Column(Modifier.fillMaxWidth().background(Color(0xFF121214)).padding(top = 7.dp, bottom = 7.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            ZelvoText("TIMELINE", TextMuted, 9, FontWeight.Bold)
+            Spacer(Modifier.weight(1f))
+            ZelvoText(formatTime(playhead), Accent, 10, FontWeight.Bold)
+        }
+        Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 5.dp, bottom = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            (0..5).forEach { ZelvoText("${it * 5}s", TextMuted, 8) }
+        }
+        Box(Modifier.fillMaxWidth().height(82.dp)) {
+            Row(
+                Modifier.fillMaxSize().horizontalScroll(scroll).padding(horizontal = 0.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Spacer(Modifier.width( (context.resources.displayMetrics.widthPixels / context.resources.displayMetrics.density / 2f).dp ))
+                videoClips.forEach { clip ->
+                    val width = (clip.durationMs / 90L).toInt().coerceIn(94, 260).dp
+                    val selected = clip.id == selectedId
+                    Box(
+                        Modifier.width(width).height(66.dp).padding(horizontal = 2.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(SurfaceRaised)
+                            .border(if (selected) 2.dp else 1.dp, if (selected) Accent else Stroke, RoundedCornerShape(8.dp))
+                            .clickable { onSelect(clip.id) }
+                    ) {
+                        Row(Modifier.fillMaxSize()) {
+                            repeat((width.value / 48).toInt().coerceIn(2,5)) {
+                                ClipThumbnail(clip.uri, Modifier.weight(1f).fillMaxHeight(), context)
+                            }
+                        }
+                        if (selected) {
+                            Box(Modifier.align(Alignment.CenterStart).width(5.dp).fillMaxHeight().background(Accent, RoundedCornerShape(3.dp)))
+                            Box(Modifier.align(Alignment.CenterEnd).width(5.dp).fillMaxHeight().background(Accent, RoundedCornerShape(3.dp)))
+                        }
+                        ZelvoText(if (clip.kind == TrackKind.PHOTO) "PHOTO" else "VIDEO", Color.White, 7, FontWeight.Bold,
+                            Modifier.align(Alignment.BottomStart).padding(4.dp))
+                    }
+                }
+                Box(
+                    Modifier.padding(start = 4.dp).size(34.dp).background(SurfaceRaised, CircleShape)
+                        .clickable(onClick = onAdd),
+                    contentAlignment = Alignment.Center
+                ) { ZelvoIcon("plus", tint = Accent, modifier = Modifier.size(18.dp)) }
+                Spacer(Modifier.width((context.resources.displayMetrics.widthPixels / context.resources.displayMetrics.density / 2f).dp))
+            }
+            Box(Modifier.align(Alignment.Center).width(2.dp).fillMaxHeight().background(Color.White))
+        }
+        TrackLane("Music", TrackMusic, music.size, "music")
+        TrackLane("Text", TrackText, texts.size, "text")
+        TrackLane("Stickers", TrackSticker, stickers.size, "sticker")
+    }
+}
+
+@Composable
+private fun ClipThumbnail(uri: String, modifier: Modifier, context: Context) {
+    val bitmap = remember(uri) {
+        runCatching {
+            val retriever = MediaMetadataRetriever()
+            retriever.setDataSource(context, Uri.parse(uri))
+            val frame = retriever.getFrameAtTime(700_000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+            retriever.release()
+            frame
+        }.getOrNull()
+    }
+    if (bitmap != null) {
+        Image(bitmap.asImageBitmap(), null, modifier = modifier)
+    } else {
+        Box(modifier.background(SurfaceSoft), contentAlignment = Alignment.Center) {
+            ZelvoIcon("photo", tint = TextMuted, modifier = Modifier.size(15.dp))
+        }
+    }
+}
+
+@Composable
+private fun TrackLane(label: String, tint: Color, count: Int, icon: String) {
+    Row(
+        Modifier.fillMaxWidth().height(23.dp).padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        ZelvoText(label, TextMuted, 8, FontWeight.SemiBold, Modifier.width(52.dp))
+        Box(Modifier.weight(1f).height(12.dp).background(SurfaceRaised, RoundedCornerShape(4.dp))) {
+            if (count > 0) Box(Modifier.fillMaxWidth(.72f).fillMaxHeight().background(tint.copy(alpha = .85f), RoundedCornerShape(4.dp)))
+        }
+    }
+}
+
+@Composable
+private fun ToolPanel(
+    title: String,
+    textValue: String,
+    onTextChange: (String) -> Unit,
+    onCancel: () -> Unit,
+    onApply: (String, String?) -> Unit
+) {
+    var amount by remember(title) { mutableFloatStateOf(1f) }
+    var choice by remember(title) { mutableStateOf("Fade") }
+    val action = when (title) {
+        "Trim" -> "trimStart"
+        "Speed" -> "speed"
+        "Volume" -> "volume"
+        "Filter" -> "transition"
+        "Adjust" -> "brightness"
+        "Transition" -> "transition"
+        "Canvas" -> "aspect"
+        "Rotate" -> "rotate"
+        "Flip" -> "flip"
+        "Duplicate" -> "duplicate"
+        "Delete" -> "delete"
+        "Split" -> "split"
+        "Reverse" -> "reverse"
+        "Crop" -> "crop"
+        "Text" -> "text"
+        "Sticker" -> "sticker"
+        else -> title.lowercase()
+    }
+    Column(
+        Modifier.fillMaxWidth().background(Surface, RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
+            .border(1.dp, Stroke, RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            ZelvoText(title, TextPrimary, 16, FontWeight.Bold)
+            Spacer(Modifier.weight(1f))
+            RoundIconButton("delete", onCancel, TextMuted, Modifier.size(30.dp))
+        }
+        Spacer(Modifier.height(12.dp))
+        when (title) {
+            "Trim" -> {
+                ZelvoText("Trim the selected clip using the trim controls.", TextMuted, 11)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ToolChip("Trim start") { onApply("trimStart", null) }
+                    ToolChip("Trim end") { onApply("trimEnd", null) }
+                }
+            }
+            "Speed" -> {
+                ZelvoText("${String.format("%.2f", amount.coerceIn(.25f,4f))}×", Accent, 16, FontWeight.Bold)
+                PanelSlider(amount, .25f, 4f) { amount = it }
+            }
+            "Volume" -> {
+                ZelvoText("${(amount.coerceIn(0f,2f)*100).roundToInt()}%", Accent, 16, FontWeight.Bold)
+                PanelSlider(amount, 0f, 2f) { amount = it }
+            }
+            "Canvas" -> {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("9:16","16:9","1:1","4:5","3:4","4:3").forEach { ratio ->
+                        Column(Modifier.width(52.dp).clickable { choice = ratio }.background(if(choice==ratio) AccentSoft else SurfaceRaised, RoundedCornerShape(9.dp)).padding(7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            ZelvoIcon("grid", tint = if(choice==ratio) Accent else TextMuted)
+                            ZelvoText(ratio, if(choice==ratio) Accent else TextPrimary, 9)
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ToolChip("Blur background") { choice = "Blur" }
+                    ToolChip("Color background") { choice = "Color" }
+                }
+            }
+            "Text" -> {
+                BasicTextField(
+                    value = textValue, onValueChange = onTextChange,
+                    modifier = Modifier.fillMaxWidth().background(SurfaceRaised, RoundedCornerShape(9.dp)).padding(12.dp),
+                    textStyle = androidx.compose.ui.text.TextStyle(color = TextPrimary, fontSize = 14.sp),
+                    decorationBox = { inner -> if (textValue.isEmpty()) ZelvoText("Enter text", TextMuted, 13); inner() }
+                )
+            }
+            "Filter" -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("Original","Warm","Cool","Mono","Vintage").forEach { ToolChip(it, choice==it) { choice=it } }
+            }
+            "Adjust" -> {
+                ZelvoText("Brightness", TextMuted, 10)
+                PanelSlider(amount, 0f, 2f) { amount=it }
+                ZelvoText("Contrast / Saturation can be adjusted in the next controls.", TextMuted, 10)
+            }
+            "Transition" -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("Fade","Slide","Zoom").forEach { ToolChip(it, choice==it) { choice=it } }
+            }
+            "Sticker" -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("⭐","❤️","🔥","✨","😂").forEach { ToolChip(it, choice==it) { choice=it } }
+            }
+            "Rotate" -> ZelvoText("Rotate selected clip by 90 degrees.", TextMuted, 11)
+            "Flip" -> ZelvoText("Flip the selected clip horizontally.", TextMuted, 11)
+            "Split" -> ZelvoText("Split the selected clip at the playhead.", TextMuted, 11)
+            "Reverse" -> ZelvoText("Reverse export is not available in the current media engine.", TextMuted, 11)
+            "Crop" -> ZelvoText("Choose a canvas ratio in Canvas. Crop rendering is not yet connected.", TextMuted, 11)
+            "Delete", "Duplicate" -> ZelvoText("Apply this action to the selected timeline clip.", TextMuted, 11)
+            else -> ZelvoText("Choose an option for the selected clip.", TextMuted, 11)
+        }
+        Spacer(Modifier.height(13.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            RoundIconButton("delete", onCancel, TextMuted)
+            Spacer(Modifier.weight(1f))
+            ZelvoAction("Apply", Modifier.width(116.dp)) {
+                val value = when(title) {
+                    "Speed","Volume","Adjust" -> amount.toString()
+                    "Canvas","Filter","Transition","Sticker" -> choice
+                    "Text" -> textValue
+                    else -> null
+                }
+                val mapped = when(title) {
+                    "Canvas" -> "aspect"
+                    "Filter" -> "filter"
+                    "Adjust" -> "brightness"
+                    "Sticker" -> "sticker"
+                    else -> action
+                }
+                onApply(mapped, value)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PanelSlider(value: Float, min: Float, max: Float, onValue: (Float) -> Unit) {
+    Box(
+        Modifier.fillMaxWidth().height(34.dp).pointerInput(min,max) {
+            detectDragGestures { change, drag ->
+                change.consume()
+                onValue((value + drag.x / size.width * (max-min)).coerceIn(min,max))
+            }
+        }.clickable { onValue((value + (max-min)*.1f).coerceIn(min,max)) },
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Box(Modifier.fillMaxWidth().height(4.dp).background(SurfaceSoft, CircleShape))
+        Box(Modifier.fillMaxWidth(((value-min)/(max-min)).coerceIn(0f,1f)).height(4.dp).background(Accent, CircleShape))
+        Box(Modifier.offset(x = (value-min)/(max-min)*280.dp).size(14.dp).background(Accent, CircleShape))
+    }
+}
+
+@Composable
+private fun ExportOverlay(
+    exporting: Boolean,
+    progress: Int,
+    exported: Boolean,
+    resolution: String,
+    fps: String,
+    quality: Float,
+    onResolution: (String) -> Unit,
+    onFps: (String) -> Unit,
+    onQuality: (Float) -> Unit,
+    onClose: () -> Unit,
+    onExport: () -> Unit,
+    onShare: (String) -> Unit
+) {
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha=.72f)), contentAlignment = Alignment.BottomCenter) {
+        Column(
+            Modifier.fillMaxWidth().background(Surface, RoundedCornerShape(topStart=20.dp,topEnd=20.dp))
+                .padding(horizontal=18.dp, vertical=16.dp)
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                ZelvoText(if (exported) "Export complete" else if (exporting) "Exporting video" else "Export settings", TextPrimary, 18, FontWeight.Bold)
+                Spacer(Modifier.weight(1f))
+                RoundIconButton("delete", onClose, TextMuted, Modifier.size(30.dp))
+            }
+            Spacer(Modifier.height(15.dp))
+            if (exporting) {
+                ZelvoText("$progress%", Accent, 30, FontWeight.ExtraBold)
+                Spacer(Modifier.height(10.dp))
+                Box(Modifier.fillMaxWidth().height(7.dp).background(SurfaceRaised, CircleShape)) {
+                    Box(Modifier.fillMaxWidth(progress.coerceIn(0,100)/100f).fillMaxHeight().background(Accent, CircleShape))
+                }
+                Spacer(Modifier.height(10.dp))
+                ZelvoText("Rendering your video…", TextMuted, 11)
+            } else if (exported) {
+                ZelvoText("Your video has been saved to the gallery.", TextMuted, 12)
+                Spacer(Modifier.height(16.dp))
+                ZelvoText("Share to", TextPrimary, 13, FontWeight.SemiBold)
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement=Arrangement.SpaceEvenly) {
+                    listOf("WhatsApp","YouTube","TikTok","Instagram","More").forEach { item ->
+                        Column(Modifier.width(58.dp).clickable { onShare(item) }.padding(vertical=8.dp), horizontalAlignment=Alignment.CenterHorizontally) {
+                            Box(Modifier.size(38.dp).background(SurfaceRaised,CircleShape),contentAlignment=Alignment.Center) {
+                                ZelvoText(item.take(1),Accent,16,FontWeight.Bold)
+                            }
+                            ZelvoText(item,TextMuted,8)
+                        }
+                    }
+                }
+                ZelvoAction("Done", Modifier.fillMaxWidth(), onClose)
+            } else {
+                ZelvoText("Resolution", TextMuted, 10, FontWeight.Bold)
+                Row(Modifier.fillMaxWidth().padding(vertical=8.dp), horizontalArrangement=Arrangement.spacedBy(7.dp)) {
+                    listOf("720p","1080p","2K","4K").forEach { option -> ToolChip(option,resolution==option) { onResolution(option) } }
+                }
+                ZelvoText("Frame rate", TextMuted, 10, FontWeight.Bold)
+                Row(Modifier.fillMaxWidth().padding(vertical=8.dp), horizontalArrangement=Arrangement.spacedBy(7.dp)) {
+                    listOf("24","30","60").forEach { option -> ToolChip("$option FPS",fps==option) { onFps(option) } }
+                }
+                ZelvoText("Quality  ${(quality*100).roundToInt()}%", TextMuted, 10, FontWeight.Bold)
+                PanelSlider(quality,.2f,1f,onQuality)
+                ZelvoText("Estimated file size: depends on clip duration and source bitrate.", TextMuted, 9)
+                Spacer(Modifier.height(12.dp))
+                ZelvoAction("Export video", Modifier.fillMaxWidth(), onExport)
+            }
+        }
+    }
+}
+
+private fun formatTime(ms: Long): String {
+    val seconds = (ms.coerceAtLeast(0L) / 1000L)
+    return "%02d:%02d".format(seconds / 60, seconds % 60)
+}
+
+private fun saveExportToGallery(context: Context, file: File): Uri? {
     val values = ContentValues().apply {
         put(MediaStore.Video.Media.DISPLAY_NAME, "Zelvo-${System.currentTimeMillis()}.mp4")
         put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
         if (Build.VERSION.SDK_INT >= 29) put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/Zelvo")
     }
     val resolver = context.contentResolver
-    val uri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values) ?: return
+    val uri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values) ?: return null
     resolver.openOutputStream(uri)?.use { output -> file.inputStream().use { it.copyTo(output) } }
-    val share = Intent(Intent.ACTION_SEND).apply {
+    return uri
+}
+
+private fun shareVideo(context: Context, uri: Uri, target: String) {
+    val intent = Intent(Intent.ACTION_SEND).apply {
         type = "video/mp4"
         putExtra(Intent.EXTRA_STREAM, uri)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
-    context.startActivity(Intent.createChooser(share, "Share Zelvo video"))
+    val packageName = when (target) {
+        "WhatsApp" -> "com.whatsapp"
+        "YouTube" -> "com.google.android.youtube"
+        "TikTok" -> "com.zhiliaoapp.musically"
+        "Instagram" -> "com.instagram.android"
+        else -> null
+    }
+    if (packageName != null) intent.setPackage(packageName)
+    runCatching { context.startActivity(if (packageName == null) Intent.createChooser(intent,"Share Zelvo video") else intent) }
+        .onFailure { context.startActivity(Intent.createChooser(intent,"Share Zelvo video")) }
 }

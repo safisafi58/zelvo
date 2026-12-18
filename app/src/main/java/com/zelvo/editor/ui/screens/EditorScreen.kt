@@ -58,6 +58,8 @@ import com.zelvo.editor.ui.theme.*
 import com.zelvo.editor.ui.viewmodel.EditorUiState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import androidx.compose.runtime.withFrameNanos
+import androidx.media3.common.SeekParameters
 import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.roundToInt
@@ -80,6 +82,7 @@ fun EditorScreen(
     var recording by remember { mutableStateOf(false) }
     var playing by remember { mutableStateOf(false) }
     var currentPosition by remember { mutableLongStateOf(state.project.playheadMs) }
+    val timelineState = remember { TimelineState() }
     var activeTool by remember { mutableStateOf<String?>(null) }
     var exportSheet by remember { mutableStateOf(false) }
     var exporting by remember { mutableStateOf(false) }
@@ -119,11 +122,16 @@ fun EditorScreen(
             player.release()
         }
     }
-    LaunchedEffect(playing) {
+    LaunchedEffect(playing, player, playableUris) {
         while (playing) {
-            currentPosition = player.currentPosition.coerceAtLeast(0L)
-            onAction("playhead", currentPosition.toString())
-            delay(120)
+            withFrameNanos {
+                val items = state.project.clips.filter { it.kind == TrackKind.VIDEO || it.kind == TrackKind.PHOTO }.sortedBy { it.startMs }
+                val active = items.getOrNull(player.currentMediaItemIndex)
+                val position = if (active != null) active.startMs + (player.currentPosition.coerceAtLeast(0L) / active.speed.coerceAtLeast(.25f)).toLong() else player.currentPosition.coerceAtLeast(0L)
+                currentPosition = position
+                timelineState.positionMs = position
+                onAction("playhead", position.toString())
+            }
         }
     }
     LaunchedEffect(state.project) {
@@ -210,7 +218,7 @@ fun EditorScreen(
                 playing = playing,
                 canUndo = state.undoAvailable,
                 canRedo = state.redoAvailable,
-                onPlay = { if (player.isPlaying) player.pause() else player.play() },
+                onPlay = { if (player.isPlaying) player.pause() else { if (player.playbackState == Player.STATE_ENDED) player.seekTo(0, 0L); player.play() } },
                 onUndo = { onAction("undo", null) },
                 onRedo = { onAction("redo", null) },
                 onFullscreen = { activeTool = "Fullscreen" }

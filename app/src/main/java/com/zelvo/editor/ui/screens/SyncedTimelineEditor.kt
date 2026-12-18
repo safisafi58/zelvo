@@ -12,6 +12,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Spring
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -208,9 +215,9 @@ private fun TimelineLaneRow(label: String, items: List<TimelineClip>, selectedId
             val w = with(density) { (clip.durationMs * pixelsPerSecond / 1000f).coerceAtLeast(24f).toDp() }
             val selected = clip.id == selectedId
             Box(
-                Modifier.offset(x = x).width(w).fillMaxHeight().clip(RoundedCornerShape(4.dp))
+                Modifier.offset(x = x).width(w).fillMaxHeight().clip(RoundedCornerShape(11.dp))
                     .background(tint.copy(alpha = .72f))
-                    .border(if (selected) 2.dp else 1.dp, if (selected) Accent else tint, RoundedCornerShape(4.dp))
+                    .then(if (selected) Modifier.shadow(6.dp, RoundedCornerShape(11.dp)).border(2.dp, Accent, RoundedCornerShape(11.dp)) else Modifier.border(1.dp, tint, RoundedCornerShape(11.dp)))
                     .clickable { onSelect(clip.id) }
             ) {
                 if (clip.kind == TrackKind.VIDEO || clip.kind == TrackKind.PHOTO) {
@@ -289,9 +296,18 @@ private fun TrimGestureHandle(
         contentAlignment = if (isLeft) Alignment.CenterStart else Alignment.CenterEnd
     ) {
         Box(
-            Modifier.padding(horizontal = 3.dp).width(4.dp).fillMaxHeight(.88f)
-                .background(Color.White, RoundedCornerShape(4.dp))
-                .border(1.dp, Accent, RoundedCornerShape(4.dp))
+            Modifier.padding(horizontal = 3.dp).width(14.dp).fillMaxHeight(.94f)
+                .shadow(5.dp, RoundedCornerShape(8.dp)).background(Accent, RoundedCornerShape(8.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                repeat(3) { Box(Modifier.width(2.dp).height(5.dp).background(Color.White, RoundedCornerShape(2.dp))) }
+            }
+        }
+    }
+}
+
+private fun TimelineVideoThumbnail
         )
     }
 }

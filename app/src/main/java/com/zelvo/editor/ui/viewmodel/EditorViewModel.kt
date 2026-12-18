@@ -155,9 +155,13 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         val main = updated.clips.filter { it.kind == TrackKind.VIDEO || it.kind == TrackKind.PHOTO }.sortedBy { it.startMs }
         val validPairs = main.zipWithNext().filter { (a, b) -> kotlin.math.abs(a.endOnTimelineMs - b.startMs) <= 50L }
             .map { it.first.id to it.second.id }.toSet()
-        _uiState.value = _uiState.value.copy(project = updated.copy(
-            transitions = updated.transitions.filter { (it.fromClipId to it.toClipId) in validPairs }
-        ))
+        val validTransitions = updated.transitions.filter { (it.fromClipId to it.toClipId) in validPairs }.map { transition ->
+            val left = main.first { it.id == transition.fromClipId }
+            val right = main.first { it.id == transition.toClipId }
+            val maximum = minOf(2000L, minOf(left.durationMs, right.durationMs) / 2L).coerceAtLeast(100L)
+            transition.copy(durationMs = transition.durationMs.coerceIn(100L, maximum))
+        }
+        _uiState.value = _uiState.value.copy(project = updated.copy(transitions = validTransitions))
     }
 
     private fun updateClip(id: String, transform: (TimelineClip) -> TimelineClip) {

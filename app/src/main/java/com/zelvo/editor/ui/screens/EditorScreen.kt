@@ -197,6 +197,12 @@ fun EditorScreen(
             }
         }
     }
+    LaunchedEffect(state.project.playheadMs, playing) {
+        if (!playing) {
+            currentPosition = state.project.playheadMs
+            timelineState.positionMs = state.project.playheadMs
+        }
+    }
     LaunchedEffect(state.project.copy(playheadMs = 0L)) {
         delay(500)
         onAction("save", null)
@@ -395,6 +401,10 @@ fun EditorScreen(
                         onCancel = {
                             if (toolName == "Trim" && trimLeftId != null) {
                                 onAction("undo", null)
+                                onAction("select", trimLeftId)
+                                currentPosition = trimCutPosition
+                                timelineState.positionMs = trimCutPosition
+                                onAction("playhead", trimCutPosition.toString())
                                 trimLeftId = null
                                 trimRightId = null
                             }
@@ -742,12 +752,23 @@ private fun ToolOptionItem(
         Modifier.width(60.dp).clip(RoundedCornerShape(10.dp))
             .background(if (selected) AccentSoft else Color.Transparent)
             .border(1.dp, if (selected) Accent.copy(alpha = .55f) else Color.Transparent, RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick).padding(vertical = 5.dp),
+            .clickable(onClick = onClick).height(48.dp).padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         ZelvoIcon(icon, tint = if (selected) Accent else TextMuted, modifier = Modifier.size(24.dp))
         Spacer(Modifier.height(3.dp))
-        ZelvoText(label, if (selected) Accent else TextPrimary, 11, FontWeight.Medium)
+        androidx.compose.foundation.text.BasicText(
+            text = label,
+            modifier = Modifier.padding(horizontal = 2.dp),
+            style = androidx.compose.ui.text.TextStyle(
+                color = if (selected) Accent else TextPrimary,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            ),
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+        )
     }
 }
 

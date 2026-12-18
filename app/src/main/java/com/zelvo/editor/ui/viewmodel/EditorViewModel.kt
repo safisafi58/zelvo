@@ -159,6 +159,41 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     fun perform(action: String, value: String? = null) {
         if (action == "select") { _uiState.value = _uiState.value.copy(selectedClipId = value); return }
         if (action == "playhead") { _uiState.value = _uiState.value.copy(project = _uiState.value.project.copy(playheadMs = value?.toLongOrNull() ?: 0L)); return }
+        if (action == "splitAtPlayhead") {
+            val parts = value.orEmpty().split("|")
+            if (parts.size == 3) {
+                val clipId = parts[0]
+                val rightId = parts[1]
+                val cutTimelineMs = parts[2].toLongOrNull()
+                val clip = _uiState.value.project.clips.firstOrNull { it.id == clipId }
+                if (clip != null && cutTimelineMs != null) {
+                    val offsetMs = cutTimelineMs - clip.startMs
+                    if (offsetMs >= 100L && clip.durationMs - offsetMs >= 100L) {
+                        val sourceCut = (clip.trimStartMs + (offsetMs * clip.speed).toLong())
+                            .coerceIn(clip.trimStartMs + 1L, clip.trimEndMs - 1L)
+                        if (sourceCut > clip.trimStartMs && sourceCut < clip.trimEndMs) {
+                            snapshot()
+                            val left = clip.copy(trimEndMs = sourceCut)
+                            val right = clip.copy(
+                                id = rightId,
+                                trimStartMs = sourceCut,
+                                startMs = cutTimelineMs
+                            )
+                            updateProject { project ->
+                                project.copy(
+                                    clips = project.clips.flatMap { item ->
+                                        if (item.id == clipId) listOf(left, right) else listOf(item)
+                                    },
+                                    playheadMs = cutTimelineMs
+                                )
+                            }
+                            _uiState.value = _uiState.value.copy(selectedClipId = rightId)
+                        }
+                    }
+                }
+            }
+            return
+        }
         if (action == "trimAtPlayhead") {
             val parts = value.orEmpty().split("|")
             if (parts.size == 3) {

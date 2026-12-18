@@ -7,18 +7,13 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.zelvo.editor.ui.components.ZelvoAction
-import com.zelvo.editor.ui.components.ZelvoCard
-import com.zelvo.editor.ui.components.ZelvoText
-import com.zelvo.editor.ui.components.SectionLabel
+import com.zelvo.editor.ui.components.*
 import com.zelvo.editor.ui.theme.*
 
 @Composable
@@ -28,53 +23,85 @@ fun HomeScreen(
     onOpenProject: (String) -> Unit,
     onImport: () -> Unit
 ) {
-    Column(Modifier.fillMaxSize().background(Canvas).statusBarsPadding().padding(horizontal = 20.dp)) {
-        Spacer(Modifier.height(22.dp))
+    Column(
+        Modifier.fillMaxSize().background(Canvas).statusBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Column {
-                BasicText("ZELVO", style = TextStyle(color = Accent, fontSize = 13.sp, letterSpacing = 3.sp, fontWeight = FontWeight.Bold))
-                BasicText("Create something\nunforgettable.", style = TextStyle(color = TextPrimary, fontSize = 29.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold))
-            }
+            ZelvoText("Zelvo", TextPrimary, 27, FontWeight.ExtraBold)
             Spacer(Modifier.weight(1f))
-            Box(Modifier.size(46.dp).background(SurfaceRaised, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
-                ZelvoText("Z", Accent, 24, FontWeight.Bold)
+            Box(Modifier.size(38.dp).background(Surface, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+                ZelvoText("Z", Accent, 20, FontWeight.ExtraBold)
             }
         }
-        Spacer(Modifier.height(24.dp))
-        ZelvoCard(Modifier.fillMaxWidth()) {
-            ZelvoText("YOUR NEXT STORY STARTS HERE", TextMuted, 10, FontWeight.Bold)
-            Spacer(Modifier.height(10.dp))
-            BasicText("Turn clips into\nsomething cinematic.", style = TextStyle(color = TextPrimary, fontSize = 22.sp, lineHeight = 27.sp, fontWeight = FontWeight.SemiBold))
-            Spacer(Modifier.height(18.dp))
-            ZelvoAction("＋   New Project", Modifier.fillMaxWidth(), onNewProject)
-            Spacer(Modifier.height(10.dp))
-            ZelvoAction("Import from Gallery", Modifier.fillMaxWidth(), onImport)
+        Spacer(Modifier.height(22.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            HomeCreateCard("Video", "video", Modifier.weight(1f), onImport)
+            HomeCreateCard("Photo", "photo", Modifier.weight(1f), onNewProject)
+            HomeCreateCard("Collage", "collage", Modifier.weight(1f), onNewProject)
         }
-        Spacer(Modifier.height(28.dp))
-        SectionLabel("Recent projects", "LOCAL")
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(26.dp))
+        SectionLabel("My Projects", if (projects.isEmpty()) "0 PROJECTS" else "${projects.size} PROJECTS")
+        Spacer(Modifier.height(13.dp))
         if (projects.isEmpty()) {
-            ZelvoCard(Modifier.fillMaxWidth()) {
-                ZelvoText("No saved projects yet", TextMuted, 14)
-                Spacer(Modifier.height(4.dp))
-                ZelvoText("Create a project and tap Save to keep it here.", TextMuted, 12)
+            Column(
+                Modifier.fillMaxWidth().weight(1f).background(Surface, RoundedCornerShape(14.dp)).padding(22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                ZelvoIcon("film", Modifier.size(34.dp), TextMuted)
+                Spacer(Modifier.height(12.dp))
+                ZelvoText("No projects yet", TextPrimary, 16, FontWeight.SemiBold)
+                Spacer(Modifier.height(5.dp))
+                ZelvoText("Start with a video, photo, or collage.", TextMuted, 12)
+                Spacer(Modifier.height(16.dp))
+                ZelvoAction("Create a project", onClick = onNewProject)
             }
         } else {
             LazyVerticalGrid(
-                columns = GridCells.Fixed(2), modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)
+                columns = GridCells.Fixed(2),
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 items(projects) { name ->
-                    ZelvoCard(Modifier.fillMaxWidth().clickable { onOpenProject(name) }) {
-                        Box(Modifier.fillMaxWidth().height(94.dp).background(SurfaceRaised, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
-                            ZelvoText("▶", Accent, 26, FontWeight.Bold)
+                    Column(
+                        Modifier.fillMaxWidth().background(Surface, RoundedCornerShape(13.dp))
+                            .clickable { onOpenProject(name) }
+                    ) {
+                        Box(
+                            Modifier.fillMaxWidth().aspectRatio(1.35f)
+                                .background(SurfaceRaised, RoundedCornerShape(topStart = 13.dp, topEnd = 13.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            ZelvoIcon("video", Modifier.size(30.dp), TextMuted)
+                            Box(
+                                Modifier.align(Alignment.BottomEnd).padding(7.dp)
+                                    .background(Color.Black.copy(alpha = .72f), RoundedCornerShape(5.dp))
+                                    .padding(horizontal = 6.dp, vertical = 3.dp)
+                            ) { ZelvoText("00:00", Color.White, 9, FontWeight.Bold) }
                         }
-                        Spacer(Modifier.height(10.dp))
-                        ZelvoText(name, size = 14, weight = FontWeight.SemiBold)
-                        ZelvoText("Tap to reopen", TextMuted, 11)
+                        Row(Modifier.fillMaxWidth().padding(9.dp), verticalAlignment = Alignment.CenterVertically) {
+                            ZelvoText(name, TextPrimary, 12, FontWeight.SemiBold, Modifier.weight(1f))
+                            ZelvoText("⋮", TextMuted, 19, modifier = Modifier.clickable { })
+                        }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun HomeCreateCard(title: String, icon: String, modifier: Modifier, onClick: () -> Unit) {
+    Column(
+        modifier.height(112.dp).background(Surface, RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick).padding(12.dp),
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        Box(Modifier.size(38.dp).background(AccentSoft, RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) {
+            ZelvoIcon(icon, tint = Accent, modifier = Modifier.size(21.dp))
+        }
+        ZelvoText(title, TextPrimary, 14, FontWeight.SemiBold)
     }
 }

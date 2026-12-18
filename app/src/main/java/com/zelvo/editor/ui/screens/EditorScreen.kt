@@ -107,10 +107,12 @@ fun EditorScreen(
     var previewFilterIntensity by remember { mutableFloatStateOf(100f) }
 
     // The frame under the playhead always wins; selection is only a fallback outside clip ranges.
-    val previewVideoClip = state.project.clips.firstOrNull {
-        (it.kind == TrackKind.VIDEO || it.kind == TrackKind.PHOTO) &&
-            currentPosition >= it.startMs && currentPosition < it.endOnTimelineMs
-    } ?: state.project.clips.firstOrNull { it.id == state.selectedClipId && (it.kind == TrackKind.VIDEO || it.kind == TrackKind.PHOTO) }
+    val previewVideoClip = state.project.clips
+        .filter { it.kind == TrackKind.VIDEO || it.kind == TrackKind.PHOTO }
+        .sortedBy { it.startMs }
+        .firstOrNull { currentPosition >= it.startMs && currentPosition < it.endOnTimelineMs }
+        ?: state.project.clips.filter { it.kind == TrackKind.VIDEO || it.kind == TrackKind.PHOTO }
+            .filter { it.startMs <= currentPosition }.maxByOrNull { it.startMs }
         ?: state.project.clips.firstOrNull { it.kind == TrackKind.VIDEO || it.kind == TrackKind.PHOTO }
     val previewSourceTimeMs = previewVideoClip?.let { (it.trimStartMs + ((currentPosition - it.startMs).coerceAtLeast(0L) * it.speed).toLong()).coerceIn(it.trimStartMs, it.trimEndMs) } ?: 0L
 

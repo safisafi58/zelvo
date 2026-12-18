@@ -798,6 +798,9 @@ private fun ToolPanel(
     val filterCategoryListState = rememberLazyListState()
     val speedListState = rememberLazyListState()
     val canvasChoiceListState = rememberLazyListState()
+    val platformListState = rememberLazyListState()
+    val canvasFitListState = rememberLazyListState()
+    val canvasBackgroundListState = rememberLazyListState()
     val adjustChoiceListState = rememberLazyListState()
     val choiceListState = rememberLazyListState()
     LaunchedEffect(title, selectedFilter, filterCategory) {
@@ -809,6 +812,7 @@ private fun ToolPanel(
     var choice by remember(title) { mutableStateOf(if (title == "Canvas") "9:16" else "Fade") }
     var canvasFit by remember(title) { mutableStateOf("FIT") }
     var canvasBackground by remember(title) { mutableStateOf("BLUR") }
+    var canvasTab by remember(title) { mutableStateOf("Ratio") }
     var adjustChoice by remember(title) { mutableStateOf("Brightness") }
     LaunchedEffect(title, amount) {
         if (title == "Speed") {
@@ -826,6 +830,29 @@ private fun ToolPanel(
             val options = if (title == "Transition") listOf("Fade", "Slide", "Zoom") else listOf("⭐", "❤️", "🔥", "✨", "😂")
             val index = options.indexOf(choice)
             if (index >= 0) choiceListState.animateScrollToItem(index)
+        }
+    }
+    LaunchedEffect(title, canvasTab, choice) {
+        if (title == "Canvas" && canvasTab == "Platform") {
+            val platforms = listOf(
+                "TikTok" to "9:16", "YouTube" to "16:9", "YouTube Shorts" to "9:16",
+                "Instagram Reels" to "9:16", "Instagram Post" to "1:1", "Instagram Story" to "9:16",
+                "Facebook" to "16:9", "WhatsApp Status" to "9:16", "Pinterest" to "2:3"
+            )
+            val index = platforms.indexOfFirst { it.second == choice }
+            if (index >= 0) platformListState.animateScrollToItem(index)
+        }
+    }
+    LaunchedEffect(title, canvasFit) {
+        if (title == "Canvas") {
+            val index = listOf("FIT", "FILL", "STRETCH").indexOf(canvasFit)
+            if (index >= 0) canvasFitListState.animateScrollToItem(index)
+        }
+    }
+    LaunchedEffect(title, canvasBackground) {
+        if (title == "Canvas") {
+            val index = listOf("BLUR", "COLOR", "GRADIENT", "IMAGE").indexOf(canvasBackground)
+            if (index >= 0) canvasBackgroundListState.animateScrollToItem(index)
         }
     }
     LaunchedEffect(title, adjustChoice) {
@@ -869,7 +896,7 @@ private fun ToolPanel(
             Spacer(Modifier.weight(1f))
             RoundIconButton("close", onCancel, TextMuted, Modifier.size(30.dp))
         }
-        Spacer(Modifier.height(5.dp))
+        Spacer(Modifier.height(2.dp))
         when (title) {
             "Trim" -> {
                 ZelvoText("Cut at the center playhead.", TextMuted, 10)
@@ -902,13 +929,12 @@ private fun ToolPanel(
                 }
             }
             "Canvas" -> {
-                var tab by remember { mutableStateOf("Ratio") }
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
-                    item { ToolOptionItem("crop", "Ratio", tab == "Ratio") { tab = "Ratio" } }
-                    item { ToolOptionItem("video", "Platform", tab == "Platform") { tab = "Platform" } }
+                    item { ToolOptionItem("crop", "Ratio", canvasTab == "Ratio") { canvasTab = "Ratio" } }
+                    item { ToolOptionItem("video", "Platform", canvasTab == "Platform") { canvasTab = "Platform" } }
                 }
                 Spacer(Modifier.height(9.dp))
-                if (tab == "Ratio") {
+                if (canvasTab == "Ratio") {
                     LazyRow(state = canvasChoiceListState, horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
                         items(CanvasPresets.all.map { it.ratio } + "Original") { ratio ->
                             ToolOptionItem("crop", ratio, choice == ratio) { choice = ratio }
@@ -922,7 +948,7 @@ private fun ToolPanel(
                         "Instagram Reels" to "9:16", "Instagram Post" to "1:1", "Instagram Story" to "9:16",
                         "Facebook" to "16:9", "WhatsApp Status" to "9:16", "Pinterest" to "2:3"
                     )
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
+                    LazyRow(state = platformListState, horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
                         items(platforms) { item ->
                             ToolOptionItem("video", item.first, choice == item.second) { choice = item.second }
                         }
@@ -930,14 +956,14 @@ private fun ToolPanel(
                 }
                 Spacer(Modifier.height(8.dp))
                 ZelvoText("Video fit", TextMuted, 9, FontWeight.Bold)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
+                LazyRow(state = canvasFitListState, horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
                     items(listOf("FIT", "FILL", "STRETCH")) { mode ->
                         ToolOptionItem("crop", mode.lowercase().replaceFirstChar { it.uppercase() }, canvasFit == mode) { canvasFit = mode }
                     }
                 }
                 Spacer(Modifier.height(7.dp))
                 ZelvoText("Empty canvas background", TextMuted, 9, FontWeight.Bold)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
+                LazyRow(state = canvasBackgroundListState, horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
                     items(listOf("BLUR", "COLOR", "GRADIENT", "IMAGE")) { mode ->
                         ToolOptionItem("image", mode.lowercase().replaceFirstChar { it.uppercase() }, canvasBackground == mode) { canvasBackground = mode }
                     }
@@ -961,7 +987,7 @@ private fun ToolPanel(
                         ToolOptionItem("filter", category, filterCategory == category) { filterCategory = category }
                     }
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(2.dp))
                 LazyRow(
                     state = filterListState,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1001,7 +1027,7 @@ private fun ToolPanel(
                         }
                     }
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(2.dp))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     ZelvoText("Intensity", TextMuted, 11, FontWeight.SemiBold)
                     Spacer(Modifier.weight(1f))
@@ -1039,7 +1065,7 @@ private fun ToolPanel(
             "Delete", "Duplicate" -> ZelvoText("Apply this action to the selected timeline clip.", TextMuted, 11)
             else -> ZelvoText("Choose an option for the selected clip.", TextMuted, 11)
         }
-        Spacer(Modifier.height(13.dp))
+        Spacer(Modifier.height(3.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             RoundIconButton("close", onCancel, TextMuted)
             Spacer(Modifier.weight(1f))

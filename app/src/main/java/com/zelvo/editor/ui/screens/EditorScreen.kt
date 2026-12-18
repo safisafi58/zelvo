@@ -350,7 +350,8 @@ fun EditorScreen(
                             timelineWasPlaying = false
                         }
                     }
-                }
+                },
+                onMove = { clipId, targetMs -> onAction("moveClip", clipId + "|" + targetMs) }
             )
             Spacer(Modifier.weight(1f))
             AnimatedVisibility(

@@ -111,7 +111,7 @@ fun EditorScreen(
         if (playableUris.isNotEmpty()) MediaEngine.setPlaylist(player, playableUris)
         else player.clearMediaItems()
     }
-    DisposableEffect(player) {
+    DisposableEffect(player, state.project.clips) {
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
         }
@@ -135,7 +135,7 @@ fun EditorScreen(
             }
         }
     }
-    LaunchedEffect(state.project) {
+    LaunchedEffect(state.project.copy(playheadMs = 0L)) {
         delay(500)
         onAction("save", null)
     }

@@ -71,14 +71,17 @@ fun SyncedTimelineEditor(
             Spacer(Modifier.weight(1f))
             ZelvoText(formatTimelineTime(playheadMs) + " / " + formatTimelineTime(duration), Accent, 10, FontWeight.Bold)
         }
-        Box(Modifier.fillMaxWidth().height(134.dp).onSizeChanged { viewportPx = it.width }
-        ) { change, drag ->
-                    change.consume()
-                    scope.launch { scroll.scrollBy(-drag.x) }
-                    onSeek(((scroll.value - drag.x) / scale).toLong().coerceIn(0L, duration), false)
+        Box(Modifier.fillMaxWidth().height(134.dp)
+            .pointerInput(duration, scale) {
+                detectTransformGestures { centroid, _, zoom, _ ->
+                    val oldScale = timelineState.pixelsPerSecond
+                    val timeAtCentroid = (scroll.value + centroid.x - size.width / 2f) / (oldScale / 1000f)
+                    val newScale = (oldScale * zoom).coerceIn(10f, 500f)
+                    timelineState.pixelsPerSecond = newScale
+                    val target = (timeAtCentroid * newScale / 1000f - centroid.x + size.width / 2f).toInt()
+                    scope.launch { scroll.scrollTo(target.coerceIn(0, scroll.maxValue)) }
                 }
-            }
-        ) {
+            }.onSizeChanged { viewportPx = it.width }) {
             Row(Modifier.fillMaxSize().horizontalScroll(scroll)) {
                 Spacer(Modifier.width(with(density) { (viewportPx / 2f).toDp() }))
                 Column(Modifier.width(contentWidth)) {

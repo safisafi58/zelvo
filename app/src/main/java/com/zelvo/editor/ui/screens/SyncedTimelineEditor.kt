@@ -88,7 +88,7 @@ fun SyncedTimelineEditor(
             ZelvoText("TIMELINE", TextMuted, 9, FontWeight.Bold)
             Spacer(Modifier.weight(1f))
             Row(Modifier.background(SurfaceRaised, RoundedCornerShape(8.dp)).padding(horizontal = 9.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                ZelvoText(formatTimelineTime(playheadMs), Color(0xFFD0D0D6), 14, FontWeight.Bold)
+                ZelvoText(formatTimelineTime(timelineState.positionMs), Color(0xFFD0D0D6), 14, FontWeight.Bold)
             }
             ZelvoText("  /  " + formatTimelineTime(duration), TextMuted, 11, FontWeight.Medium)
         }

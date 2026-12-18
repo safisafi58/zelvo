@@ -367,6 +367,7 @@ fun EditorScreen(
                     val left = state.project.clips.firstOrNull { it.id == fromId }
                     val right = state.project.clips.firstOrNull { it.id == toId }
                     val maxDuration = minOf(2000L, minOf(left?.durationMs ?: 200L, right?.durationMs ?: 200L) / 2L).coerceAtLeast(100L)
+                    transitionMaxDuration = maxDuration.toFloat()
                     transitionName = existing?.name ?: "None"
                     transitionDuration = (existing?.durationMs?.toFloat() ?: 500f).coerceAtMost(maxDuration.toFloat()).coerceAtLeast(100f)
                     transitionOriginalName = existing?.name ?: "None"
@@ -1496,7 +1497,7 @@ private fun TransitionPanel(
         ) {
             Box(Modifier.fillMaxWidth().height(5.dp).clip(CircleShape).background(SurfaceRaised))
             Box(Modifier.fillMaxWidth(((durationMs - 100f) / (maxDurationMs - 100f).coerceAtLeast(1f)).coerceIn(0f, 1f)).height(5.dp).clip(CircleShape).background(Accent))
-            Box(Modifier.offset(x = ((durationMs - 100f) / (maxDurationMs - 100f).coerceAtLeast(1f)).coerceIn(0f, 1f) * 270.dp).size(14.dp).background(Accent, CircleShape).border(2.dp, Color.White, CircleShape))
+            Box(Modifier.offset(x = (((durationMs - 100f) / (maxDurationMs - 100f).coerceAtLeast(1f)).coerceIn(0f, 1f) * 270f).dp).size(14.dp).background(Accent, CircleShape).border(2.dp, Color.White, CircleShape))
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             ZelvoText("0.1s", TextMuted, 9, FontWeight.Normal)

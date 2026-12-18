@@ -48,7 +48,8 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
                     thumbnail = clip.optString("uri").takeIf { it.isNotBlank() }
                 }
                 val speed = clip.optDouble("speed", 1.0).toFloat().coerceAtLeast(.25f)
-                duration += ((clip.optLong("trimEndMs") - clip.optLong("trimStartMs")).coerceAtLeast(0L) / speed).toLong()
+                val clipDuration = ((clip.optLong("trimEndMs") - clip.optLong("trimStartMs")).coerceAtLeast(0L) / speed).toLong()
+                duration = maxOf(duration, clip.optLong("startMs") + clipDuration)
             }
             SavedProjectCard(name, thumbnail, duration)
         }
@@ -67,7 +68,18 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
 
     fun newProject() {
         undoStack.clear(); redoStack.clear()
-        _uiState.value = EditorUiState(project = EditorProject(), savedProjectNames = readProjectNames())
+        val names = readProjectNames().toSet()
+        var projectName = "Untitled project"
+        var suffix = 2
+        while (names.contains(projectName)) {
+            projectName = "Untitled project $suffix"
+            suffix++
+        }
+        _uiState.value = EditorUiState(
+            project = EditorProject(name = projectName),
+            savedProjectNames = readProjectNames(),
+            savedProjects = readProjectCards()
+        )
     }
 
     private fun durationOf(uri: Uri): Long {

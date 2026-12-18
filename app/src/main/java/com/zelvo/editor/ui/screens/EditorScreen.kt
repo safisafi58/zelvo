@@ -83,6 +83,7 @@ fun EditorScreen(
     var playing by remember { mutableStateOf(false) }
     var currentPosition by remember { mutableLongStateOf(state.project.playheadMs) }
     val timelineState = remember { TimelineState() }
+    var timelineWasPlaying by remember { mutableStateOf(false) }
     var activeTool by remember { mutableStateOf<String?>(null) }
     var exportSheet by remember { mutableStateOf(false) }
     var exporting by remember { mutableStateOf(false) }
@@ -223,14 +224,28 @@ fun EditorScreen(
                 onRedo = { onAction("redo", null) },
                 onFullscreen = { activeTool = "Fullscreen" }
             )
-            TimelineEditor(
+            SyncedTimelineEditor(
                 clips = state.project.clips,
                 selectedId = state.selectedClipId,
-                playhead = currentPosition,
+                playheadMs = currentPosition,
+                timelineState = timelineState,
+                isPlaying = playing,
                 onSelect = { onAction("select", it) },
                 onAdd = onImportMedia,
-                onTrimStart = { onAction("trimStart", null) },
-                onTrimEnd = { onAction("trimEnd", null) }
+                onDragStart = { timelineWasPlaying = player.isPlaying; if (timelineWasPlaying) player.pause() },
+                onDragEnd = { if (timelineWasPlaying) player.play() },
+                onSeek = { timeMs, released ->
+                    val items = state.project.clips.filter { it.kind == TrackKind.VIDEO || it.kind == TrackKind.PHOTO }.sortedBy { it.startMs }
+                    val index = items.indexOfLast { it.startMs <= timeMs }.coerceAtLeast(0)
+                    val clip = items.getOrNull(index)
+                    if (clip != null) {
+                        player.setSeekParameters(if (released) SeekParameters.EXACT else SeekParameters.CLOSEST_SYNC)
+                        player.seekTo(index, ((timeMs - clip.startMs).coerceAtLeast(0L) * clip.speed).toLong().coerceAtMost(clip.trimEndMs - clip.trimStartMs))
+                        currentPosition = timeMs
+                        timelineState.positionMs = timeMs
+                        onAction("playhead", timeMs.toString())
+                    }
+                }
             )
             Spacer(Modifier.weight(1f))
             AnimatedVisibility(

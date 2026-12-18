@@ -1474,7 +1474,7 @@ private fun TransitionPanel(
                     ) {
                         ZelvoText(if (name == "None") "∅" else name.take(1).uppercase(), if (active) Accent else Color.White, 23, FontWeight.Bold)
                     }
-                    ZelvoText(name, if (active) Accent else TextPrimary, 9, FontWeight.Medium, Modifier.padding(top = 4.dp))
+                    ZelvoText(name, if (active) Accent else TextPrimary, 11, FontWeight.Medium, Modifier.padding(top = 4.dp), maxLines = 2)
                 }
             }
         }
@@ -1483,11 +1483,10 @@ private fun TransitionPanel(
             Spacer(Modifier.weight(1f))
             ZelvoText(String.format("%.1fs", durationMs / 1000f), Accent, 11, FontWeight.Bold)
         }
-        var sliderWidth by remember { mutableFloatStateOf(1f) }
         Box(
-            Modifier.fillMaxWidth().height(30.dp).pointerInput(sliderWidth) {
+            Modifier.fillMaxWidth().height(30.dp).pointerInput(maxDurationMs) {
                 detectTapGestures { onDurationChange((it.x / size.width.coerceAtLeast(1) * (maxDurationMs - 100f) + 100f).coerceIn(100f, maxDurationMs)) }
-            }.pointerInput(sliderWidth) {
+            }.pointerInput(maxDurationMs) {
                 detectDragGestures { change, _ ->
                     change.consume()
                     onDurationChange((change.position.x / size.width.coerceAtLeast(1) * (maxDurationMs - 100f) + 100f).coerceIn(100f, maxDurationMs))

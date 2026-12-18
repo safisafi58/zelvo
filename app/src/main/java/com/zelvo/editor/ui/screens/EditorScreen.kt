@@ -27,6 +27,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -552,6 +553,8 @@ private fun ToolPanel(
 ) {
     var amount by remember(title) { mutableFloatStateOf(1f) }
     var choice by remember(title) { mutableStateOf(if (title == "Canvas") "9:16" else "Fade") }
+    var canvasFit by remember(title) { mutableStateOf("FIT") }
+    var canvasBackground by remember(title) { mutableStateOf("BLUR") }
     val action = when (title) {
         "Trim" -> "trimStart"
         "Speed" -> "speed"
@@ -600,8 +603,6 @@ private fun ToolPanel(
             }
             "Canvas" -> {
                 var tab by remember { mutableStateOf("Ratio") }
-                var fit by remember { mutableStateOf("FIT") }
-                var background by remember { mutableStateOf("BLUR") }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ToolChip("Ratio", tab == "Ratio") { tab = "Ratio" }
                     ToolChip("Platform", tab == "Platform") { tab = "Platform" }
@@ -644,17 +645,17 @@ private fun ToolPanel(
                 ZelvoText("Video fit", TextMuted, 9, FontWeight.Bold)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                     listOf("FIT", "FILL", "STRETCH").forEach { mode ->
-                        ToolChip(mode.lowercase().replaceFirstChar { it.uppercase() }, fit == mode) { fit = mode }
+                        ToolChip(mode.lowercase().replaceFirstChar { it.uppercase() }, canvasFit == mode) { canvasFit = mode }
                     }
                 }
                 Spacer(Modifier.height(7.dp))
                 ZelvoText("Empty canvas background", TextMuted, 9, FontWeight.Bold)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("BLUR", "COLOR", "GRADIENT", "IMAGE").forEach { mode ->
-                        ToolChip(mode.lowercase().replaceFirstChar { it.uppercase() }, background == mode) { background = mode }
+                        ToolChip(mode.lowercase().replaceFirstChar { it.uppercase() }, canvasBackground == mode) { canvasBackground = mode }
                     }
                 }
-                if (background == "BLUR") {
+                if (canvasBackground == "BLUR") {
                     ZelvoText("Blur intensity", TextMuted, 9)
                     PanelSlider(amount.coerceIn(0f, 40f), 0f, 40f) { amount = it }
                 }
@@ -696,7 +697,7 @@ private fun ToolPanel(
             RoundIconButton("check", {
                 val value = when(title) {
                     "Speed","Volume","Adjust" -> amount.toString()
-                    "Canvas" -> "$choice|$fit|$background"
+                    "Canvas" -> "$choice|$canvasFit|$canvasBackground"
                     "Filter","Transition","Sticker" -> choice
                     "Text" -> textValue
                     else -> null

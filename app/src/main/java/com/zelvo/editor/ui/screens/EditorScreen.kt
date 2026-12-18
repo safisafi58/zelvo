@@ -100,6 +100,7 @@ fun EditorScreen(
     val timelineState = remember { TimelineState() }
     val toolbarListState = rememberLazyListState()
     val haptic = LocalHapticFeedback.current
+    val canvasOriginalProject = remember(activeTool, state.project.id) { state.project }
     var timelineWasPlaying by remember { mutableStateOf(false) }
     var activeTool by remember { mutableStateOf<String?>(null) }
     var selectedTransitionFrom by remember { mutableStateOf<String?>(null) }
@@ -493,6 +494,13 @@ fun EditorScreen(
                         textValue = textValue,
                         onTextChange = { textValue = it },
                         onCancel = {
+                            if (toolName == "Canvas") {
+                                onAction("aspect", canvasOriginalProject.aspectRatio)
+                                onAction("fitMode", canvasOriginalProject.fitMode)
+                                onAction("backgroundMode", canvasOriginalProject.backgroundMode)
+                                onAction("backgroundColor", canvasOriginalProject.backgroundColor.toString())
+                                onAction("canvasTransform", "1.0,0.0,0.0")
+                            }
                             if (toolName == "Trim" && trimLeftId != null) {
                                 onAction("undo", null)
                                 onAction("select", trimLeftId)
@@ -553,7 +561,7 @@ fun EditorScreen(
                                 onAction("fitMode", parts.getOrElse(1) { "FIT" })
                                 onAction("backgroundMode", parts.getOrElse(2) { "BLUR" })
                             } else onAction(action, value)
-                            activeTool = null
+                            if (action !in listOf("aspect", "fitMode", "backgroundMode", "backgroundColor", "canvasZoom")) activeTool = null
                         }
                     )
                     }

@@ -710,11 +710,35 @@ private fun TrackLane(label: String, tint: Color, count: Int, icon: String) {
 }
 
 @Composable
+private fun ToolOptionItem(
+    icon: String,
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Column(
+        Modifier.width(60.dp).clip(RoundedCornerShape(10.dp))
+            .background(if (selected) AccentSoft else Color.Transparent)
+            .border(1.dp, if (selected) Accent.copy(alpha = .55f) else Color.Transparent, RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick).padding(vertical = 5.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        ZelvoIcon(icon, tint = if (selected) Accent else TextMuted, modifier = Modifier.size(24.dp))
+        Spacer(Modifier.height(3.dp))
+        ZelvoText(label, if (selected) Accent else TextPrimary, 11, FontWeight.Medium, maxLines = 1)
+    }
+}
+
+@Composable
 private fun ToolPanel(
     title: String,
     textValue: String,
     onTextChange: (String) -> Unit,
     onCancel: () -> Unit,
+    trimLeftId: String?,
+    trimRightId: String?,
+    ripple: Boolean,
+    onRippleChange: (Boolean) -> Unit,
     previewClip: TimelineClip?,
     previewFrameTimeMs: Long,
     initialFilter: String,
@@ -737,6 +761,7 @@ private fun ToolPanel(
     var choice by remember(title) { mutableStateOf(if (title == "Canvas") "9:16" else "Fade") }
     var canvasFit by remember(title) { mutableStateOf("FIT") }
     var canvasBackground by remember(title) { mutableStateOf("BLUR") }
+    var adjustChoice by remember(title) { mutableStateOf("Brightness") }
     val action = when (title) {
         "Trim" -> "trimStart"
         "Speed" -> "speed"
@@ -757,34 +782,45 @@ private fun ToolPanel(
         else -> title.lowercase()
     }
     Column(
-        Modifier.fillMaxWidth().background(Surface, RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
+        Modifier.fillMaxWidth().height(244.dp).background(Surface, RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
             .border(1.dp, Stroke, RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .padding(horizontal = 12.dp, vertical = 7.dp)
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             ZelvoText(title, TextPrimary, 16, FontWeight.Bold)
             Spacer(Modifier.weight(1f))
             RoundIconButton("close", onCancel, TextMuted, Modifier.size(30.dp))
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(5.dp))
         when (title) {
             "Trim" -> {
-                ZelvoText("Trim the selected clip using the trim controls.", TextMuted, 11)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ToolChip("Trim start") { onApply("trimStart", null) }
-                    ToolChip("Trim end") { onApply("trimEnd", null) }
+                ZelvoText("Cut at the center playhead.", TextMuted, 10)
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp)
+                ) {
+                    item { ToolOptionItem("delete", "Delete Left", false) { onApply("trimDeleteLeft", null) } }
+                    item { ToolOptionItem("delete", "Delete Right", false) { onApply("trimDeleteRight", null) } }
+                    item { ToolOptionItem("split", "Keep Both", true) { onApply("trimKeepBoth", null) } }
+                    item { ToolOptionItem("close", "Cancel", false) { onCancel() } }
+                    item { ToolOptionItem("repeat", "Ripple", ripple) { onRippleChange(!ripple) } }
                 }
             }
             "Speed" -> {
                 ZelvoText("${String.format("%.2f", amount.coerceIn(.25f,4f))}×", Accent, 16, FontWeight.Bold)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
+                    items(listOf(.25f, .5f, 1f, 1.5f, 2f, 3f, 4f)) { speed ->
+                        ToolOptionItem("speed", "${speed}×", amount == speed) { amount = speed }
+                    }
+                }
                 PanelSlider(amount, .25f, 4f) { amount = it }
             }
             "Volume" -> {
                 ZelvoText("${(amount.coerceIn(0f,2f)*100).roundToInt()}%", Accent, 16, FontWeight.Bold)
                 PanelSlider(amount, 0f, 2f) { amount = it }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ToolChip("Fade in 0.5s") { onApply("fadeIn", "500") }
-                    ToolChip("Fade out 0.5s") { onApply("fadeOut", "500") }
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
+                    item { ToolOptionItem("fade-in", "Fade In", false) { onApply("fadeIn", "500") } }
+                    item { ToolOptionItem("fade-out", "Fade Out", false) { onApply("fadeOut", "500") } }
                 }
             }
             "Canvas" -> {
@@ -795,20 +831,9 @@ private fun ToolPanel(
                 }
                 Spacer(Modifier.height(9.dp))
                 if (tab == "Ratio") {
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                        (CanvasPresets.all.map { it.ratio } + "Original").forEach { ratio ->
-                            Column(
-                                Modifier.width(62.dp).clickable { choice = ratio }
-                                    .background(if (choice == ratio) AccentSoft else SurfaceRaised, RoundedCornerShape(9.dp))
-                                    .border(1.dp, if (choice == ratio) Accent else Stroke, RoundedCornerShape(9.dp))
-                                    .padding(7.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                ZelvoIcon("crop", tint = if (choice == ratio) Accent else TextMuted, modifier = Modifier.size(24.dp))
-                                ZelvoText(ratio, if (choice == ratio) Accent else TextPrimary, 9, FontWeight.Bold)
-                                val preset = CanvasPresets.find(ratio)
-                                ZelvoText(if (preset == null) "Source" else "${preset.width}×${preset.height}", TextMuted, 6)
-                            }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
+                        items(CanvasPresets.all.map { it.ratio } + "Original") { ratio ->
+                            ToolOptionItem("crop", ratio, choice == ratio) { choice = ratio }
                         }
                     }
                     Spacer(Modifier.height(8.dp))
@@ -819,26 +844,24 @@ private fun ToolPanel(
                         "Instagram Reels" to "9:16", "Instagram Post" to "1:1", "Instagram Story" to "9:16",
                         "Facebook" to "16:9", "WhatsApp Status" to "9:16", "Pinterest" to "2:3"
                     )
-                    Column(Modifier.fillMaxWidth().heightIn(max = 120.dp).verticalScroll(rememberScrollState())) {
-                        platforms.chunked(3).forEach { row ->
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                row.forEach { item -> ToolChip(item.first, choice == item.second) { choice = item.second } }
-                            }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
+                        items(platforms) { item ->
+                            ToolOptionItem("video", item.first, choice == item.second) { choice = item.second }
                         }
                     }
                 }
                 Spacer(Modifier.height(8.dp))
                 ZelvoText("Video fit", TextMuted, 9, FontWeight.Bold)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    listOf("FIT", "FILL", "STRETCH").forEach { mode ->
-                        ToolChip(mode.lowercase().replaceFirstChar { it.uppercase() }, canvasFit == mode) { canvasFit = mode }
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
+                    items(listOf("FIT", "FILL", "STRETCH")) { mode ->
+                        ToolOptionItem("crop", mode.lowercase().replaceFirstChar { it.uppercase() }, canvasFit == mode) { canvasFit = mode }
                     }
                 }
                 Spacer(Modifier.height(7.dp))
                 ZelvoText("Empty canvas background", TextMuted, 9, FontWeight.Bold)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("BLUR", "COLOR", "GRADIENT", "IMAGE").forEach { mode ->
-                        ToolChip(mode.lowercase().replaceFirstChar { it.uppercase() }, canvasBackground == mode) { canvasBackground = mode }
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
+                    items(listOf("BLUR", "COLOR", "GRADIENT", "IMAGE")) { mode ->
+                        ToolOptionItem("image", mode.lowercase().replaceFirstChar { it.uppercase() }, canvasBackground == mode) { canvasBackground = mode }
                     }
                 }
                 if (canvasBackground == "BLUR") {
@@ -855,8 +878,10 @@ private fun ToolPanel(
                 )
             }
             "Filter" -> {
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterPresets.categories.forEach { category -> ToolChip(category, filterCategory == category) { filterCategory = category } }
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
+                    items(FilterPresets.categories) { category ->
+                        ToolOptionItem("filter", category, filterCategory == category) { filterCategory = category }
+                    }
                 }
                 Spacer(Modifier.height(8.dp))
                 LazyRow(
@@ -910,15 +935,23 @@ private fun ToolPanel(
                 }
             }
             "Adjust" -> {
-                ZelvoText("Brightness", TextMuted, 10)
-                PanelSlider(amount, 0f, 2f) { amount=it }
-                ZelvoText("Contrast / Saturation can be adjusted in the next controls.", TextMuted, 10)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
+                    items(listOf("Brightness", "Contrast", "Saturation")) { option ->
+                        ToolOptionItem("adjust", option, adjustChoice == option) { adjustChoice = option }
+                    }
+                }
+                ZelvoText(adjustChoice, TextMuted, 10)
+                PanelSlider(amount, 0f, 2f) { amount = it }
             }
-            "Transition" -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Fade","Slide","Zoom").forEach { ToolChip(it, choice==it) { choice=it } }
+            "Transition" -> LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
+                items(listOf("Fade", "Slide", "Zoom")) { option ->
+                    ToolOptionItem("transition", option, choice == option) { choice = option }
+                }
             }
-            "Sticker" -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("⭐","❤️","🔥","✨","😂").forEach { ToolChip(it, choice==it) { choice=it } }
+            "Sticker" -> LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
+                items(listOf("⭐", "❤️", "🔥", "✨", "😂")) { option ->
+                    ToolOptionItem("sticker", option, choice == option) { choice = option }
+                }
             }
             "Rotate" -> ZelvoText("Rotate selected clip by 90 degrees.", TextMuted, 11)
             "Flip" -> ZelvoText("Flip the selected clip horizontally.", TextMuted, 11)
@@ -943,7 +976,7 @@ private fun ToolPanel(
                 }
                 val mapped = when(title) {
                     "Canvas" -> "canvasSettings"
-                    "Adjust" -> "brightness"
+                    "Adjust" -> adjustChoice.lowercase()
                     "Sticker" -> "sticker"
                     else -> action
                 }

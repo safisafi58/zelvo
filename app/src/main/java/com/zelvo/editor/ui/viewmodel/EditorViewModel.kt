@@ -13,9 +13,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONObject
 import java.util.UUID
 
+data class SavedProjectCard(val name: String, val thumbnailUri: String?, val durationMs: Long)
+
 data class EditorUiState(
     val project: EditorProject = EditorProject(),
     val savedProjectNames: List<String> = emptyList(),
+    val savedProjects: List<SavedProjectCard> = emptyList(),
     val selectedClipId: String? = null,
     val message: String? = null,
     val undoAvailable: Boolean = false,
@@ -26,10 +29,30 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     private val prefs = application.getSharedPreferences("zelvo_projects", 0)
     private val undoStack = ArrayDeque<EditorProject>()
     private val redoStack = ArrayDeque<EditorProject>()
-    private val _uiState = MutableStateFlow(EditorUiState(savedProjectNames = readProjectNames()))
+    private val _uiState = MutableStateFlow(EditorUiState(savedProjectNames = readProjectNames(), savedProjects = readProjectCards()))
     val uiState: StateFlow<EditorUiState> = _uiState.asStateFlow()
 
     private fun readProjectNames(): List<String> = prefs.getStringSet("names", emptySet()).orEmpty().toList().sorted()
+
+    private fun readProjectCards(): List<SavedProjectCard> {
+        val projects = JSONObject(prefs.getString("projects", "{}") ?: "{}")
+        return readProjectNames().mapNotNull { name ->
+            val project = projects.optJSONObject(name) ?: return@mapNotNull null
+            val clips = project.optJSONArray("clips") ?: org.json.JSONArray()
+            var thumbnail: String? = null
+            var duration = 0L
+            for (index in 0 until clips.length()) {
+                val clip = clips.optJSONObject(index) ?: continue
+                val kind = clip.optString("kind")
+                if (thumbnail == null && (kind == "VIDEO" || kind == "PHOTO")) {
+                    thumbnail = clip.optString("uri").takeIf { it.isNotBlank() }
+                }
+                val speed = clip.optDouble("speed", 1.0).toFloat().coerceAtLeast(.25f)
+                duration += ((clip.optLong("trimEndMs") - clip.optLong("trimStartMs")).coerceAtLeast(0L) / speed).toLong()
+            }
+            SavedProjectCard(name, thumbnail, duration)
+        }
+    }
 
     private fun snapshot() {
         undoStack.addLast(_uiState.value.project)
@@ -169,7 +192,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         val json = JSONObject(prefs.getString("projects", "{}") ?: "{}").put(project.name, project.toJson())
         val names = prefs.getStringSet("names", emptySet()).orEmpty().toMutableSet().apply { add(project.name) }
         prefs.edit().putString("projects", json.toString()).putStringSet("names", names).apply()
-        _uiState.value = _uiState.value.copy(savedProjectNames = names.sorted(), message = "Project saved")
+        _uiState.value = _uiState.value.copy(savedProjectNames = names.sorted(), savedProjects = readProjectCards(), message = "Project saved")
     }
 
     fun manageProject(action: String, name: String, newName: String? = null) {
@@ -194,7 +217,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
         prefs.edit().putString("projects", projects.toString()).putStringSet("names", names).apply()
-        _uiState.value = _uiState.value.copy(savedProjectNames = names.sorted())
+        _uiState.value = _uiState.value.copy(savedProjectNames = names.sorted(), savedProjects = readProjectCards())
     }
 
     fun openProject(name: String) {

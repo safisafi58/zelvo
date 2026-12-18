@@ -57,7 +57,7 @@ fun ZelvoApp() {
         )
     } else {
         HomeScreen(
-            projects = state.savedProjectNames,
+            projects = state.savedProjects,
             onNewProject = { viewModel.newProject(); editing = true },
             onOpenProject = { name -> viewModel.openProject(name); editing = true },
             onImport = { mediaPicker.launch(arrayOf("video/*", "image/*")) },

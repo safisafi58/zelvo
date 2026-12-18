@@ -72,6 +72,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.media3.exoplayer.SeekParameters
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.UUID
 import kotlin.math.roundToInt
 
 private data class EditorTool(val title: String, val icon: String)
@@ -95,6 +96,10 @@ fun EditorScreen(
     val timelineState = remember { TimelineState() }
     var timelineWasPlaying by remember { mutableStateOf(false) }
     var activeTool by remember { mutableStateOf<String?>(null) }
+    var trimLeftId by remember { mutableStateOf<String?>(null) }
+    var trimRightId by remember { mutableStateOf<String?>(null) }
+    var trimRipple by remember { mutableStateOf(true) }
+    var undoSnackbar by remember { mutableStateOf<String?>(null) }
     var exportSheet by remember { mutableStateOf(false) }
     var exporting by remember { mutableStateOf(false) }
     var exportProgress by remember { mutableIntStateOf(0) }
@@ -317,13 +322,30 @@ fun EditorScreen(
                 exit = slideOutVertically { it } + fadeOut()
             ) {
                 Row(
-                    Modifier.fillMaxWidth().background(Surface).horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 6.dp, vertical = 5.dp),
-                    horizontalArrangement = Arrangement.spacedBy(1.dp)
+                    Modifier.fillMaxWidth().background(Surface).padding(vertical = 5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp)
                 ) {
-                    tools.forEach { tool ->
+                    items(tools, key = { it.title }) { tool ->
                         IconLabel(tool.icon, tool.title, selected = activeTool == tool.title) {
-                            if (tool.title == "Music") onImportAudio()
+                            if (tool.title == "Trim") {
+                                val target = state.project.clips.firstOrNull {
+                                    it.id == state.selectedClipId && (it.kind == TrackKind.VIDEO || it.kind == TrackKind.PHOTO)
+                                } ?: state.project.clips.firstOrNull {
+                                    (it.kind == TrackKind.VIDEO || it.kind == TrackKind.PHOTO) &&
+                                        currentPosition > it.startMs && currentPosition < it.endOnTimelineMs
+                                }
+                                if (target == null || currentPosition <= target.startMs || currentPosition >= target.endOnTimelineMs) {
+                                    Toast.makeText(context, "Move the playhead inside a clip", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    val rightId = UUID.randomUUID().toString()
+                                    trimLeftId = target.id
+                                    trimRightId = rightId
+                                    trimRipple = true
+                                    onAction("trimAtPlayhead", target.id + "|" + rightId + "|" + currentPosition)
+                                    activeTool = "Trim"
+                                }
+                            } else if (tool.title == "Music") onImportAudio()
                             else if (tool.title == "Voice-over") {
                                 if (recording) {
                                     runCatching { recorder?.stop() }
@@ -353,19 +375,38 @@ fun EditorScreen(
                         textValue = textValue,
                         onTextChange = { textValue = it },
                         onCancel = {
+                            if (toolName == "Trim" && trimLeftId != null) {
+                                onAction("undo", null)
+                                trimLeftId = null
+                                trimRightId = null
+                            }
                             if (toolName == "Filter") {
                                 previewFilterName = previewVideoClip?.filterName ?: "None"
                                 previewFilterIntensity = previewVideoClip?.filterIntensity ?: 100f
                             }
                             activeTool = null
                         },
+                        trimLeftId = trimLeftId,
+                        trimRightId = trimRightId,
+                        ripple = trimRipple,
+                        onRippleChange = { trimRipple = it },
                         previewClip = previewVideoClip,
                         previewFrameTimeMs = previewSourceTimeMs,
                         initialFilter = previewVideoClip?.filterName ?: "None",
                         initialFilterIntensity = previewVideoClip?.filterIntensity ?: 100f,
                         onFilterPreview = { name, intensity -> previewFilterName = name; previewFilterIntensity = intensity },
                         onApply = { action, value ->
-                            if (action == "canvasSettings") {
+                            if (action == "trimDeleteLeft" || action == "trimDeleteRight") {
+                                onAction(action, (trimLeftId ?: "") + "|" + (trimRightId ?: "") + "|" + trimRipple)
+                                undoSnackbar = if (action == "trimDeleteLeft") "Deleted left side" else "Deleted right side"
+                                trimLeftId = null
+                                trimRightId = null
+                                activeTool = null
+                            } else if (action == "trimKeepBoth") {
+                                trimLeftId = null
+                                trimRightId = null
+                                activeTool = null
+                            } else if (action == "canvasSettings") {
                                 val parts = value.orEmpty().split("|")
                                 onAction("aspect", parts.getOrElse(0) { "9:16" })
                                 onAction("fitMode", parts.getOrElse(1) { "FIT" })
@@ -378,6 +419,28 @@ fun EditorScreen(
             }
         }
 
+        LaunchedEffect(undoSnackbar) {
+            if (undoSnackbar != null) {
+                delay(3500)
+                undoSnackbar = null
+            }
+        }
+        if (undoSnackbar != null) {
+            Row(
+                Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp)
+                    .background(SurfaceRaised, RoundedCornerShape(12.dp))
+                    .border(1.dp, Stroke, RoundedCornerShape(12.dp))
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ZelvoText(undoSnackbar ?: "", TextPrimary, 11, FontWeight.Medium)
+                Spacer(Modifier.width(18.dp))
+                ZelvoText("Undo", Accent, 12, FontWeight.Bold, Modifier.clickable {
+                    onAction("undo", null)
+                    undoSnackbar = null
+                })
+            }
+        }
         if (exportSheet || exporting || exportedUri != null) {
             ExportOverlay(
                 exporting = exporting,

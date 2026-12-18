@@ -108,8 +108,10 @@ fun EditorScreen(
             .sortedBy { it.startMs }.map { it.uri }
     }
     LaunchedEffect(playableUris) {
-        if (playableUris.isNotEmpty()) MediaEngine.setPlaylist(player, playableUris)
-        else player.clearMediaItems()
+        if (playableUris.isNotEmpty()) {
+            MediaEngine.setPlaylist(player, playableUris)
+            state.project.clips.filter { it.kind == TrackKind.VIDEO || it.kind == TrackKind.PHOTO }.sortedBy { it.startMs }.firstOrNull()?.let { player.setPlaybackSpeed(it.speed.coerceIn(.25f, 4f)) }
+        } else player.clearMediaItems()
     }
     DisposableEffect(player, state.project.clips) {
         val listener = object : Player.Listener {

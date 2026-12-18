@@ -465,9 +465,6 @@ fun EditorScreen(
                                 val right = state.project.clips.firstOrNull { it.id == selectedTransitionTo }
                                 val maximum = minOf(2000L, minOf(left?.durationMs ?: 200L, right?.durationMs ?: 200L) / 2L).coerceAtLeast(100L)
                                 transitionDuration = duration.coerceIn(100f, maximum.toFloat())
-                                val from = selectedTransitionFrom
-                                val to = selectedTransitionTo
-                                if (from != null && to != null && transitionName != "None") onAction("setJunctionTransition", from + "|" + to + "|" + transitionName + "|" + transitionDuration.toLong())
                             },
                             onApplyAll = { onAction("applyAllTransitions", transitionName + "|" + transitionDuration.toLong()) },
                             onCancel = {

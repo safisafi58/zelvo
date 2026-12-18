@@ -115,7 +115,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         val context = getApplication<Application>()
         val mime = context.contentResolver.getType(uri)
         val kind = if (mime?.startsWith("image/") == true) TrackKind.PHOTO else TrackKind.VIDEO
-        val duration = if (kind == TrackKind.VIDEO) durationOf(uri) else 5000L
+        val duration = if (kind == TrackKind.VIDEO) durationOf(uri) else 3000L
         val firstVideo = kind == TrackKind.VIDEO && _uiState.value.project.clips.none { it.kind == TrackKind.VIDEO }
         val dimensions = if (kind == TrackKind.VIDEO) videoDimensions(uri) else 0 to 0
         snapshot()

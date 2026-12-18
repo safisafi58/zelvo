@@ -134,7 +134,10 @@ fun EditorScreen(
     }
 
     val splitTarget = state.project.clips.firstOrNull { it.id == state.selectedClipId }
-        ?: state.project.clips.firstOrNull { currentPosition >= it.startMs && currentPosition < it.endOnTimelineMs }
+        ?: state.project.clips.firstOrNull {
+            (it.kind == TrackKind.VIDEO || it.kind == TrackKind.PHOTO) &&
+                currentPosition >= it.startMs && currentPosition < it.endOnTimelineMs
+        }
     val splitOffsetMs = splitTarget?.let { currentPosition - it.startMs } ?: 0L
     val splitEnabled = splitTarget != null &&
         splitOffsetMs >= 100L && splitTarget.durationMs - splitOffsetMs >= 100L

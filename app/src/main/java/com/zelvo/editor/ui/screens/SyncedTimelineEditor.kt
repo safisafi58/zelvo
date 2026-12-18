@@ -108,13 +108,12 @@ fun SyncedTimelineEditor(
                             val dx = p1.x - p2.x
                             val dy = p1.y - p2.y
                             val distance = sqrt(dx * dx + dy * dy).coerceAtLeast(1f)
-                            val centroidX = (p1.x + p2.x) / 2f
                             if (previousDistance > 0f) {
                                 val oldScale = timelineState.pixelsPerSecond
                                 val newScale = (oldScale * distance / previousDistance).coerceIn(10f, 500f)
-                                val timeAtCentroid = (scroll.value + centroidX - size.width / 2f) / (oldScale / 1000f)
                                 timelineState.pixelsPerSecond = newScale
-                                val target = (timeAtCentroid * newScale / 1000f - centroidX + size.width / 2f).toInt()
+                                // Keep the time under the fixed center playhead unchanged while zooming.
+                                val target = (scroll.value * newScale / oldScale).toInt()
                                 scope.launch { scroll.scrollTo(target.coerceIn(0, scroll.maxValue)) }
                             }
                             previousDistance = distance

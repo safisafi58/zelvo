@@ -48,7 +48,9 @@ import com.zelvo.editor.media.MediaEngine
 import com.zelvo.editor.ui.components.*
 import com.zelvo.editor.ui.theme.*
 import com.zelvo.editor.ui.viewmodel.EditorUiState
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.roundToInt
 
@@ -445,14 +447,18 @@ private fun TimelineEditor(
 
 @Composable
 private fun ClipThumbnail(uri: String, timeUs: Long, modifier: Modifier, context: Context) {
-    val bitmap = remember(uri) {
-        runCatching {
-            val retriever = MediaMetadataRetriever()
-            retriever.setDataSource(context, Uri.parse(uri))
-            val frame = retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-            retriever.release()
-            frame
-        }.getOrNull()
+    val bitmap by produceState<Bitmap?>(initialValue = null, uri, timeUs) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                val retriever = MediaMetadataRetriever()
+                try {
+                    retriever.setDataSource(context, Uri.parse(uri))
+                    retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                } finally {
+                    runCatching { retriever.release() }
+                }
+            }.getOrNull()
+        }
     }
     if (bitmap != null) {
         Image(bitmap.asImageBitmap(), null, modifier = modifier)

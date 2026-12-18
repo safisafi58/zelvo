@@ -38,7 +38,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.geometry.Offset
 import com.zelvo.editor.data.model.TimelineClip
 import com.zelvo.editor.data.model.TrackKind
-import com.zelvo.editor.data.model.MIN_CLIP_DURATION_MS
 import com.zelvo.editor.ui.components.ZelvoText
 import com.zelvo.editor.ui.components.ZelvoIcon
 import com.zelvo.editor.ui.theme.*
@@ -82,7 +81,7 @@ fun SyncedTimelineEditor(
             val active = pair.second
             timelineState.scrollPx = value.toFloat()
             if (active && !dragging) { dragging = true; timelineState.isUserSeeking = true; onDragStart() }
-            if (active) onSeek((value / scale).toLong().coerceIn(0L, duration), false)
+            if (active) onSeek((value / scale).roundToInt().toLong().coerceIn(0L, duration), false)
             if (!active && dragging) { dragging = false; timelineState.isUserSeeking = false; onSeek((value / scale).toLong().coerceIn(0L, duration), true); onDragEnd() }
         }
     }

@@ -59,6 +59,7 @@ fun SyncedTimelineEditor(
         snapshotFlow { scroll.value to scroll.isScrollInProgress }.collect { pair ->
             val value = pair.first
             val active = pair.second
+            timelineState.scrollPx = value.toFloat()
             if (active && !dragging) { dragging = true; timelineState.isUserSeeking = true; onDragStart() }
             if (active) onSeek((value / scale).toLong().coerceIn(0L, duration), false)
             if (!active && dragging) { dragging = false; timelineState.isUserSeeking = false; onSeek((value / scale).toLong().coerceIn(0L, duration), true); onDragEnd() }

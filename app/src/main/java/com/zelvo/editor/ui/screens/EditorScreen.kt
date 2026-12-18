@@ -532,7 +532,7 @@ private fun TimelineEditor(
                     Modifier.padding(start = 4.dp).size(34.dp).background(SurfaceRaised, CircleShape)
                         .clickable(onClick = onAdd),
                     contentAlignment = Alignment.Center
-                ) { ZelvoIcon("plus", tint = Accent, modifier = Modifier.size(18.dp)) }
+                ) { ZelvoIcon("plus", tint = Accent, modifier = Modifier.size(24.dp)) }
                 Spacer(Modifier.width((context.resources.displayMetrics.widthPixels / context.resources.displayMetrics.density / 2f).dp))
             }
             Box(Modifier.align(Alignment.Center).width(2.dp).fillMaxHeight().background(Color.White))
@@ -563,7 +563,7 @@ private fun ClipThumbnail(uri: String, timeUs: Long, modifier: Modifier, context
         Image(frameBitmap.asImageBitmap(), null, modifier = modifier)
     } else {
         Box(modifier.background(SurfaceSoft), contentAlignment = Alignment.Center) {
-            ZelvoIcon("photo", tint = TextMuted, modifier = Modifier.size(15.dp))
+            ZelvoIcon("photo", tint = TextMuted, modifier = Modifier.size(24.dp))
         }
     }
 }

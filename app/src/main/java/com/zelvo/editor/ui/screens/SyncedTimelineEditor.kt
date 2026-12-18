@@ -90,14 +90,31 @@ fun SyncedTimelineEditor(
             ZelvoText("  /  " + formatTimelineTime(duration), TextMuted, 11, FontWeight.Medium)
         }
         Box(Modifier.fillMaxWidth().height(134.dp)
-            .pointerInput(duration, scale) {
-                detectTransformGestures { centroid, _, zoom, _ ->
-                    val oldScale = timelineState.pixelsPerSecond
-                    val timeAtCentroid = (scroll.value + centroid.x - size.width / 2f) / (oldScale / 1000f)
-                    val newScale = (oldScale * zoom).coerceIn(10f, 500f)
-                    timelineState.pixelsPerSecond = newScale
-                    val target = (timeAtCentroid * newScale / 1000f - centroid.x + size.width / 2f).toInt()
-                    scope.launch { scroll.scrollTo(target.coerceIn(0, scroll.maxValue)) }
+            .pointerInput(duration) {
+                awaitEachGesture {
+                    var previousDistance = 0f
+                    do {
+                        val event = awaitPointerEvent()
+                        val pressed = event.changes.filter { it.pressed }
+                        if (pressed.size >= 2) {
+                            val p1 = pressed[0].position
+                            val p2 = pressed[1].position
+                            val dx = p1.x - p2.x
+                            val dy = p1.y - p2.y
+                            val distance = sqrt(dx * dx + dy * dy).coerceAtLeast(1f)
+                            val centroidX = (p1.x + p2.x) / 2f
+                            if (previousDistance > 0f) {
+                                val oldScale = timelineState.pixelsPerSecond
+                                val newScale = (oldScale * distance / previousDistance).coerceIn(10f, 500f)
+                                val timeAtCentroid = (scroll.value + centroidX - size.width / 2f) / (oldScale / 1000f)
+                                timelineState.pixelsPerSecond = newScale
+                                val target = (timeAtCentroid * newScale / 1000f - centroidX + size.width / 2f).toInt()
+                                scope.launch { scroll.scrollTo(target.coerceIn(0, scroll.maxValue)) }
+                            }
+                            previousDistance = distance
+                            event.changes.forEach { it.consume() }
+                        } else previousDistance = 0f
+                    } while (event.changes.any { it.pressed })
                 }
             }.onSizeChanged { viewportPx = it.width }) {
             Row(Modifier.fillMaxSize().horizontalScroll(scroll)) {

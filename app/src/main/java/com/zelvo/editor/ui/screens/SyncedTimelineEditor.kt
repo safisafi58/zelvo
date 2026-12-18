@@ -12,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Spring
@@ -209,16 +210,29 @@ private fun TimelineRulerCanvas(durationMs: Long, pixelsPerSecond: Float, modifi
 private fun TimelineLaneRow(label: String, items: List<TimelineClip>, selectedId: String?, tint: Color, pixelsPerSecond: Float, height: androidx.compose.ui.unit.Dp, onSelect: (String) -> Unit, onTrim: (String, Boolean, Long, Int) -> Unit, onSeek: (Long, Boolean) -> Unit) {
     val density = LocalDensity.current
     val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
     Box(Modifier.fillMaxWidth().height(height).padding(vertical = 1.dp)) {
         items.forEach { clip ->
             val x = with(density) { (clip.startMs * pixelsPerSecond / 1000f).toDp() }
             val w = with(density) { (clip.durationMs * pixelsPerSecond / 1000f).coerceAtLeast(24f).toDp() }
             val selected = clip.id == selectedId
+            var isMoving by remember(clip.id) { mutableStateOf(false) }
+            var moveDeltaPx by remember(clip.id) { mutableFloatStateOf(0f) }
+            val moveScale by animateFloatAsState(if (isMoving) 1.05f else 1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium), label = "clipMoveScale")
             Box(
                 Modifier.offset(x = x).width(w).fillMaxHeight().clip(RoundedCornerShape(11.dp))
+                    .graphicsLayer { translationX = moveDeltaPx; scaleX = moveScale; scaleY = moveScale; shadowElevation = if (isMoving) 12.dp.toPx() else 0f }
                     .background(tint.copy(alpha = .72f))
                     .then(if (selected) Modifier.shadow(6.dp, RoundedCornerShape(11.dp)).border(2.dp, Accent, RoundedCornerShape(11.dp)) else Modifier.border(1.dp, tint, RoundedCornerShape(11.dp)))
                     .clickable { onSelect(clip.id) }
+                    .pointerInput(clip.id, pixelsPerSecond) {
+                        detectDragGesturesAfterLongPress(
+                            onDragStart = { isMoving = true; moveDeltaPx = 0f; onSelect(clip.id); haptics.performHapticFeedback(HapticFeedbackType.LongPress) },
+                            onDragEnd = { val target = (clip.startMs + (moveDeltaPx / (pixelsPerSecond / 1000f)).roundToInt()).coerceAtLeast(0L); isMoving = false; moveDeltaPx = 0f; onMove(clip.id, target) },
+                            onDragCancel = { isMoving = false; moveDeltaPx = 0f },
+                            onDrag = { change, amount -> change.consume(); moveDeltaPx += amount.x }
+                        )
+                    }
             ) {
                 if (clip.kind == TrackKind.VIDEO || clip.kind == TrackKind.PHOTO) {
                     val frameCount = (w.value / 48f).toInt().coerceIn(1, 8)

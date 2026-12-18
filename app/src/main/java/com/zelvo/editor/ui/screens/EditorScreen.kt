@@ -932,45 +932,47 @@ private fun ToolPanel(
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
                     item { ToolOptionItem("crop", "Ratio", canvasTab == "Ratio") { canvasTab = "Ratio" } }
                     item { ToolOptionItem("video", "Platform", canvasTab == "Platform") { canvasTab = "Platform" } }
-                }
-                Spacer(Modifier.height(9.dp))
-                if (canvasTab == "Ratio") {
-                    LazyRow(state = canvasChoiceListState, horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
-                        items(CanvasPresets.all.map { it.ratio } + "Original") { ratio ->
-                            ToolOptionItem("crop", ratio, choice == ratio) { choice = ratio }
-                        }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    ZelvoText(CanvasPresets.find(choice)?.platform ?: "Keep source video dimensions", TextMuted, 9)
-                } else {
-                    val platforms = listOf(
-                        "TikTok" to "9:16", "YouTube" to "16:9", "YouTube Shorts" to "9:16",
-                        "Instagram Reels" to "9:16", "Instagram Post" to "1:1", "Instagram Story" to "9:16",
-                        "Facebook" to "16:9", "WhatsApp Status" to "9:16", "Pinterest" to "2:3"
-                    )
-                    LazyRow(state = platformListState, horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
-                        items(platforms) { item ->
-                            ToolOptionItem("video", item.first, choice == item.second) { choice = item.second }
-                        }
-                    }
+                    item { ToolOptionItem("fit", "Fit", canvasTab == "Fit") { canvasTab = "Fit" } }
+                    item { ToolOptionItem("image", "Background", canvasTab == "Background") { canvasTab = "Background" } }
                 }
                 Spacer(Modifier.height(8.dp))
-                ZelvoText("Video fit", TextMuted, 9, FontWeight.Bold)
-                LazyRow(state = canvasFitListState, horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
-                    items(listOf("FIT", "FILL", "STRETCH")) { mode ->
-                        ToolOptionItem("crop", mode.lowercase().replaceFirstChar { it.uppercase() }, canvasFit == mode) { canvasFit = mode }
+                when (canvasTab) {
+                    "Ratio" -> {
+                        LazyRow(state = canvasChoiceListState, horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
+                            items(CanvasPresets.all.map { it.ratio } + "Original") { ratio ->
+                                ToolOptionItem("crop", ratio, choice == ratio) { choice = ratio }
+                            }
+                        }
+                        ZelvoText(CanvasPresets.find(choice)?.platform ?: "Keep source dimensions", TextMuted, 9)
                     }
-                }
-                Spacer(Modifier.height(7.dp))
-                ZelvoText("Empty canvas background", TextMuted, 9, FontWeight.Bold)
-                LazyRow(state = canvasBackgroundListState, horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
-                    items(listOf("BLUR", "COLOR", "GRADIENT", "IMAGE")) { mode ->
-                        ToolOptionItem("image", mode.lowercase().replaceFirstChar { it.uppercase() }, canvasBackground == mode) { canvasBackground = mode }
+                    "Platform" -> {
+                        val platforms = listOf(
+                            "TikTok" to "9:16", "YouTube" to "16:9", "Shorts" to "9:16",
+                            "Reels" to "9:16", "Instagram Post" to "1:1", "Story" to "9:16",
+                            "Facebook" to "16:9", "WhatsApp" to "9:16", "Pinterest" to "2:3"
+                        )
+                        LazyRow(state = platformListState, horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
+                            items(platforms) { item ->
+                                ToolOptionItem("video", item.first, choice == item.second) { choice = item.second }
+                            }
+                        }
                     }
-                }
-                if (canvasBackground == "BLUR") {
-                    ZelvoText("Blur intensity", TextMuted, 9)
-                    PanelSlider(amount.coerceIn(0f, 40f), 0f, 40f) { amount = it }
+                    "Fit" -> LazyRow(state = canvasFitListState, horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
+                        items(listOf("FIT", "FILL", "STRETCH")) { mode ->
+                            ToolOptionItem("crop", mode.lowercase().replaceFirstChar { it.uppercase() }, canvasFit == mode) { canvasFit = mode }
+                        }
+                    }
+                    else -> {
+                        LazyRow(state = canvasBackgroundListState, horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
+                            items(listOf("BLUR", "COLOR", "GRADIENT", "IMAGE")) { mode ->
+                                ToolOptionItem("image", mode.lowercase().replaceFirstChar { it.uppercase() }, canvasBackground == mode) { canvasBackground = mode }
+                            }
+                        }
+                        if (canvasBackground == "BLUR") {
+                            ZelvoText("Blur intensity", TextMuted, 9)
+                            PanelSlider(amount.coerceIn(0f, 40f), 0f, 40f) { amount = it }
+                        }
+                    }
                 }
             }
             "Text" -> {

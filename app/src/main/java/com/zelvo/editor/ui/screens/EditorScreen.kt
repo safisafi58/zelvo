@@ -44,6 +44,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -770,18 +772,38 @@ private fun ToolPanel(
                     FilterPresets.categories.forEach { category -> ToolChip(category, filterCategory == category) { filterCategory = category } }
                 }
                 Spacer(Modifier.height(8.dp))
-                LazyRow(state = filterListState, horizontalArrangement = Arrangement.spacedBy(9.dp), contentPadding = PaddingValues(horizontal = 2.dp)) {
+                LazyRow(
+                    state = filterListState,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp)
+                ) {
                     items(filterItems, key = { it.name }) { preset ->
-                        Column(Modifier.width(78.dp).clickable {
-                            selectedFilter = preset.name
-                            onFilterPreview(selectedFilter, filterIntensity)
-                        }, horizontalAlignment = Alignment.CenterHorizontally) {
-                            Box(Modifier.size(76.dp).clip(RoundedCornerShape(10.dp))
-                                .border(if (selectedFilter == preset.name) 2.dp else 1.dp, if (selectedFilter == preset.name) Accent else Stroke, RoundedCornerShape(10.dp))) {
-                                FilterPreviewThumbnail(previewClip?.uri.orEmpty(), previewFrameTimeMs, preset, filterIntensity, Modifier.fillMaxSize())
-                            }
-                            Spacer(Modifier.height(4.dp))
-                            ZelvoText(preset.name, if (selectedFilter == preset.name) Accent else TextPrimary, 11, if (selectedFilter == preset.name) FontWeight.Bold else FontWeight.Medium)
+                        val selected = selectedFilter == preset.name
+                        Box(
+                            Modifier.width(50.dp).height(100.dp)
+                                .clip(RoundedCornerShape(9.dp))
+                                .border(if (selected) 2.dp else 0.dp, if (selected) Accent else Color.Transparent, RoundedCornerShape(9.dp))
+                                .clickable {
+                                    selectedFilter = preset.name
+                                    onFilterPreview(selectedFilter, filterIntensity)
+                                }
+                        ) {
+                            FilterPreviewThumbnail(
+                                previewClip?.uri.orEmpty(), previewFrameTimeMs, preset, filterIntensity,
+                                Modifier.fillMaxSize()
+                            )
+                            Box(
+                                Modifier.fillMaxWidth().height(38.dp).align(Alignment.BottomCenter)
+                                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .70f))))
+                            )
+                            ZelvoText(
+                                preset.name,
+                                if (selected) Accent else Color.White,
+                                10,
+                                FontWeight.Medium,
+                                Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 2.dp, vertical = 5.dp),
+                                maxLines = 1
+                            )
                         }
                     }
                 }
@@ -867,10 +889,27 @@ private fun FilterPreviewThumbnail(uri: String, frameTimeMs: Long, preset: Video
                         } finally { runCatching { retriever.release() } }
                     }.getOrNull() ?: context.contentResolver.openInputStream(Uri.parse(uri))?.use { BitmapFactory.decodeStream(it) }
                     decoded?.let { original ->
-                        val width = 160
-                        val height = (original.height * width.toFloat() / original.width.coerceAtLeast(1)).roundToInt().coerceAtLeast(1)
-                        val small = Bitmap.createScaledBitmap(original, width, height, true)
-                        if (small !== original) original.recycle()
+                        // Crop the source frame to the card's 1:2 portrait ratio, then
+                        // generate a small fixed-size bitmap off the UI thread.
+                        val targetWidth = 100
+                        val targetHeight = 200
+                        val sourceRatio = original.width.toFloat() / original.height.coerceAtLeast(1)
+                        val targetRatio = targetWidth.toFloat() / targetHeight
+                        val cropWidth: Int
+                        val cropHeight: Int
+                        if (sourceRatio > targetRatio) {
+                            cropHeight = original.height
+                            cropWidth = (cropHeight * targetRatio).roundToInt().coerceIn(1, original.width)
+                        } else {
+                            cropWidth = original.width
+                            cropHeight = (cropWidth / targetRatio).roundToInt().coerceIn(1, original.height)
+                        }
+                        val cropLeft = ((original.width - cropWidth) / 2).coerceAtLeast(0)
+                        val cropTop = ((original.height - cropHeight) / 2).coerceAtLeast(0)
+                        val cropped = Bitmap.createBitmap(original, cropLeft, cropTop, cropWidth, cropHeight)
+                        if (cropped !== original) original.recycle()
+                        val small = Bitmap.createScaledBitmap(cropped, targetWidth, targetHeight, true)
+                        if (small !== cropped) cropped.recycle()
                         val result = applyFilterToBitmap(small, preset, amount)
                         small.recycle()
                         FilterFrameCache.put(key, result)
@@ -880,7 +919,7 @@ private fun FilterPreviewThumbnail(uri: String, frameTimeMs: Long, preset: Video
             }
         }
     }
-    if (bitmap != null) Image(bitmap!!.asImageBitmap(), null, modifier = modifier)
+    if (bitmap != null) Image(bitmap!!.asImageBitmap(), null, modifier = modifier, contentScale = ContentScale.Crop)
     else Box(modifier.background(SurfaceSoft), contentAlignment = Alignment.Center) {
         ZelvoIcon("film", tint = TextMuted, modifier = Modifier.size(24.dp))
     }

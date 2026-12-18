@@ -160,6 +160,11 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     fun perform(action: String, value: String? = null) {
         if (action == "select") { _uiState.value = _uiState.value.copy(selectedClipId = value); return }
         if (action == "playhead") { _uiState.value = _uiState.value.copy(project = _uiState.value.project.copy(playheadMs = value?.toLongOrNull() ?: 0L)); return }
+        if (action == "moveClip") {
+            val parts = value.orEmpty().split("|")
+            if (parts.size == 2) moveClip(parts[0], parts[1].toLongOrNull() ?: return)
+            return
+        }
         if (action == "splitAtPlayhead") {
             val parts = value.orEmpty().split("|")
             if (parts.size == 3) {
@@ -412,6 +417,44 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun selectClip(id: String?) { _uiState.value = _uiState.value.copy(selectedClipId = id) }
+
+    private fun moveClip(id: String, targetStartMs: Long) {
+        val current = _uiState.value.project
+        val moving = current.clips.firstOrNull { it.id == id } ?: return
+        snapshot()
+        val isMainTrack = moving.kind == TrackKind.VIDEO || moving.kind == TrackKind.PHOTO
+        if (isMainTrack) {
+            val ordered = current.clips
+                .filter { it.kind == TrackKind.VIDEO || it.kind == TrackKind.PHOTO }
+                .sortedBy { it.startMs }
+                .toMutableList()
+            val oldIndex = ordered.indexOfFirst { it.id == id }
+            if (oldIndex < 0) return
+            ordered.removeAt(oldIndex)
+            val targetCenter = targetStartMs + moving.durationMs / 2L
+            val newIndex = ordered.indexOfFirst { it.startMs + it.durationMs / 2L >= targetCenter }
+                .let { if (it < 0) ordered.size else it }
+            ordered.add(newIndex, moving)
+            var cursor = 0L
+            val shifted = ordered.map { clip ->
+                clip.copy(startMs = cursor).also { cursor += clip.durationMs }
+            }.associateBy { it.id }
+            updateProject { project ->
+                project.copy(
+                    clips = project.clips.map { shifted[it.id] ?: it },
+                    playheadMs = project.playheadMs.coerceAtMost(cursor)
+                )
+            }
+        } else {
+            updateProject { project ->
+                project.copy(clips = project.clips.map {
+                    if (it.id == id) it.copy(startMs = targetStartMs.coerceAtLeast(0L)) else it
+                })
+            }
+        }
+        selectClip(id)
+        publishHistory()
+    }
 
     private fun mergeSelected() {
         val clip = _uiState.value.project.clips.firstOrNull { it.id == _uiState.value.selectedClipId } ?: return

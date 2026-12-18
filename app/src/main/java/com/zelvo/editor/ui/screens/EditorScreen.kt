@@ -351,7 +351,16 @@ fun EditorScreen(
                         }
                     }
                 },
-                onMove = { clipId, targetMs -> onAction("moveClip", clipId + "|" + targetMs) }
+                onMove = { clipId, targetMs -> onAction("moveClip", clipId + "|" + targetMs) },
+                transitions = state.project.transitions,
+                onJunction = { fromId, toId ->
+                    selectedTransitionFrom = fromId
+                    selectedTransitionTo = toId
+                    val existing = state.project.transitions.firstOrNull { it.fromClipId == fromId && it.toClipId == toId }
+                    transitionName = existing?.name ?: "None"
+                    transitionDuration = existing?.durationMs?.toFloat() ?: 500f
+                    activeTool = "Transition"
+                }
             )
             Spacer(Modifier.weight(1f))
             AnimatedVisibility(

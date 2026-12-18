@@ -477,7 +477,7 @@ fun EditorScreen(
                             onConfirm = {
                                 val from = selectedTransitionFrom
                                 val to = selectedTransitionTo
-                                if (from != null && to != null) {
+                                if (from != null && to != null && transitionDuration.toLong() != transitionOriginalDuration.toLong()) {
                                     onAction(if (transitionName == "None") "removeJunctionTransition" else "setJunctionTransition",
                                         from + "|" + to + "|" + transitionName + "|" + transitionDuration.toLong())
                                 }

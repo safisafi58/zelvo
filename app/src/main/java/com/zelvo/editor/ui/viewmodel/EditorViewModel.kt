@@ -10,6 +10,10 @@ import com.zelvo.editor.data.model.CanvasPresets
 import com.zelvo.editor.data.model.TimelineClip
 import com.zelvo.editor.data.model.TrackKind
 import com.zelvo.editor.data.model.MIN_CLIP_DURATION_MS
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -32,6 +36,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     private val prefs = application.getSharedPreferences("zelvo_projects", 0)
     private val undoStack = ArrayDeque<EditorProject>()
     private val redoStack = ArrayDeque<EditorProject>()
+    private var autosaveJob: Job? = null
     private val _uiState = MutableStateFlow(EditorUiState(savedProjectNames = readProjectNames(), savedProjects = readProjectCards()))
     val uiState: StateFlow<EditorUiState> = _uiState.asStateFlow()
 
@@ -83,6 +88,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             savedProjectNames = readProjectNames(),
             savedProjects = readProjectCards()
         )
+        scheduleAutosave()
     }
 
     private fun durationOf(uri: Uri): Long {
@@ -150,6 +156,26 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.value = _uiState.value.copy(selectedClipId = clip.id, message = "Voice-over added to timeline")
     }
 
+    private fun scheduleAutosave() {
+        autosaveJob?.cancel()
+        autosaveJob = viewModelScope.launch {
+            delay(650L)
+            persistProject(_uiState.value.project, showMessage = false)
+        }
+    }
+
+    private fun persistProject(project: EditorProject, showMessage: Boolean) {
+        val projects = JSONObject(prefs.getString("projects", "{}") ?: "{}")
+        projects.put(project.name, project.toJson())
+        val names = prefs.getStringSet("names", emptySet()).orEmpty().toMutableSet().apply { add(project.name) }
+        prefs.edit().putString("projects", projects.toString()).putStringSet("names", names).apply()
+        _uiState.value = _uiState.value.copy(
+            savedProjectNames = names.sorted(),
+            savedProjects = readProjectCards(),
+            message = if (showMessage) "Project saved" else _uiState.value.message
+        )
+    }
+
     private fun updateProject(transform: (EditorProject) -> EditorProject) {
         val updated = transform(_uiState.value.project)
         val main = updated.clips.filter { it.kind == TrackKind.VIDEO || it.kind == TrackKind.PHOTO }.sortedBy { it.startMs }
@@ -162,6 +188,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             transition.copy(durationMs = transition.durationMs.coerceIn(100L, maximum))
         }
         _uiState.value = _uiState.value.copy(project = updated.copy(transitions = validTransitions))
+        scheduleAutosave()
     }
 
     private fun updateClip(id: String, transform: (TimelineClip) -> TimelineClip) {
@@ -170,7 +197,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
 
     fun perform(action: String, value: String? = null) {
         if (action == "select") { _uiState.value = _uiState.value.copy(selectedClipId = value); return }
-        if (action == "playhead") { _uiState.value = _uiState.value.copy(project = _uiState.value.project.copy(playheadMs = value?.toLongOrNull() ?: 0L)); return }
+        if (action == "playhead") { updateProject { it.copy(playheadMs = (value?.toLongOrNull() ?: 0L).coerceAtLeast(0L)) }; return }
         if (action == "setJunctionTransition" || action == "removeJunctionTransition") {
             val parts = value.orEmpty().split("|")
             if (parts.size >= 2) {
@@ -532,11 +559,8 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun saveProject() {
-        val project = _uiState.value.project
-        val json = JSONObject(prefs.getString("projects", "{}") ?: "{}").put(project.name, project.toJson())
-        val names = prefs.getStringSet("names", emptySet()).orEmpty().toMutableSet().apply { add(project.name) }
-        prefs.edit().putString("projects", json.toString()).putStringSet("names", names).apply()
-        _uiState.value = _uiState.value.copy(savedProjectNames = names.sorted(), savedProjects = readProjectCards(), message = "Project saved")
+        autosaveJob?.cancel()
+        persistProject(_uiState.value.project, showMessage = true)
     }
 
     fun manageProject(action: String, name: String, newName: String? = null) {

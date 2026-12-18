@@ -68,6 +68,8 @@ object MediaEngine {
         resolution: String,
         filterName: String = "None",
         filterIntensity: Float = 100f,
+        trimStartMs: Long = 0L,
+        trimEndMs: Long = androidx.media3.common.C.TIME_UNSET,
         onProgress: (Int) -> Unit = {},
         onComplete: (File) -> Unit,
         onFailure: (Throwable) -> Unit
@@ -120,7 +122,20 @@ object MediaEngine {
             }
             videoEffects.addAll(FilterPresets.effects(filterName, filterIntensity))
             videoEffects.add(presentation)
-            val edited = EditedMediaItem.Builder(MediaItem.fromUri(uri))
+            val mediaItem = MediaItem.Builder()
+                .setUri(uri)
+                .setClippingConfiguration(
+                    MediaItem.ClippingConfiguration.Builder()
+                        .setStartPositionMs(trimStartMs.coerceAtLeast(0L))
+                        .apply {
+                            if (trimEndMs != androidx.media3.common.C.TIME_UNSET && trimEndMs > trimStartMs) {
+                                setEndPositionMs(trimEndMs)
+                            }
+                        }
+                        .build()
+                )
+                .build()
+            val edited = EditedMediaItem.Builder(mediaItem)
                 .setEffects(Effects(emptyList(), videoEffects))
                 .build()
             transformer = Transformer.Builder(context.applicationContext)

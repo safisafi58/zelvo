@@ -8,6 +8,7 @@ import com.zelvo.editor.data.model.EditorProject
 import com.zelvo.editor.data.model.CanvasPresets
 import com.zelvo.editor.data.model.TimelineClip
 import com.zelvo.editor.data.model.TrackKind
+import com.zelvo.editor.data.model.MIN_CLIP_DURATION_MS
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -168,7 +169,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
                 val clip = _uiState.value.project.clips.firstOrNull { it.id == clipId }
                 if (clip != null && cutTimelineMs != null) {
                     val offsetMs = cutTimelineMs - clip.startMs
-                    if (offsetMs >= 100L && clip.durationMs - offsetMs >= 100L) {
+                    if (offsetMs >= MIN_CLIP_DURATION_MS && clip.durationMs - offsetMs >= MIN_CLIP_DURATION_MS) {
                         val sourceCut = (clip.trimStartMs + (offsetMs * clip.speed).toLong())
                             .coerceIn(clip.trimStartMs + 1L, clip.trimEndMs - 1L)
                         if (sourceCut > clip.trimStartMs && sourceCut < clip.trimEndMs) {
@@ -202,7 +203,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
                 val cutTimelineMs = parts[2].toLongOrNull()
                 val clip = _uiState.value.project.clips.firstOrNull { it.id == clipId }
                 if (clip != null && cutTimelineMs != null &&
-                    cutTimelineMs > clip.startMs && cutTimelineMs < clip.endOnTimelineMs &&
+                    cutTimelineMs - clip.startMs >= MIN_CLIP_DURATION_MS && clip.endOnTimelineMs - cutTimelineMs >= MIN_CLIP_DURATION_MS &&
                     (clip.kind == TrackKind.VIDEO || clip.kind == TrackKind.PHOTO)
                 ) {
                     val sourceCut = (clip.trimStartMs + ((cutTimelineMs - clip.startMs) * clip.speed).toLong())
@@ -235,7 +236,8 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
                 val project = _uiState.value.project
                 val left = project.clips.firstOrNull { it.id == leftId }
                 val right = project.clips.firstOrNull { it.id == rightId }
-                if (left != null && right != null) {
+                val remaining = if (action == "trimDeleteLeft") right?.durationMs else left?.durationMs
+                if (left != null && right != null && remaining != null && remaining >= MIN_CLIP_DURATION_MS) {
                     snapshot()
                     val cut = right.startMs
                     val originalStart = left.startMs
@@ -275,7 +277,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
                 val deltaMs = parts[2].toLongOrNull() ?: 0L
                 updateClip(id) { clip ->
                     val speed = clip.speed.coerceAtLeast(.25f)
-                    val minSourceDuration = (500L * speed).toLong().coerceAtLeast(1L)
+                    val minSourceDuration = kotlin.math.ceil(MIN_CLIP_DURATION_MS * speed.toDouble()).toLong().coerceAtLeast(1L)
                     if (isLeft) {
                         val maxStart = (clip.trimEndMs - minSourceDuration).coerceAtLeast(0L)
                         var target = (clip.trimStartMs + (deltaMs * speed).toLong()).coerceIn(0L, maxStart)
@@ -320,8 +322,11 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             "duplicate" -> selected?.let { snapshot(); updateProject { p -> p.copy(clips = p.clips + it.copy(id = UUID.randomUUID().toString(), startMs = it.endOnTimelineMs)) } }
             "delete" -> selected?.let { snapshot(); updateProject { p -> p.copy(clips = p.clips.filterNot { c -> c.id == it.id }) }; selectClip(null) }
             "split" -> selected?.let { clip ->
-                val splitAt = (_uiState.value.project.playheadMs - clip.startMs + clip.trimStartMs).coerceIn(clip.trimStartMs + 1, clip.trimEndMs - 1)
-                if (clip.trimEndMs - clip.trimStartMs > 2) {
+                val timelineOffset = _uiState.value.project.playheadMs - clip.startMs
+                val splitAt = (clip.trimStartMs + (timelineOffset * clip.speed).toLong())
+                if (timelineOffset >= MIN_CLIP_DURATION_MS &&
+                    clip.durationMs - timelineOffset >= MIN_CLIP_DURATION_MS &&
+                    splitAt > clip.trimStartMs && splitAt < clip.trimEndMs) {
                     snapshot()
                     val first = clip.copy(trimEndMs = splitAt)
                     val second = clip.copy(id = UUID.randomUUID().toString(), trimStartMs = splitAt, startMs = clip.startMs + first.durationMs)

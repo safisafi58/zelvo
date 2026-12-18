@@ -340,8 +340,20 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             "fadeOut" -> selected?.let { clip -> snapshot(); updateClip(clip.id) { it.copy(fadeOutMs = (value?.toLongOrNull() ?: 500L).coerceIn(0L, 10000L)) } }
             "rotate" -> selected?.let { clip -> snapshot(); updateClip(clip.id) { it.copy(rotation = (it.rotation + 90) % 360) } }
             "flip" -> selected?.let { clip -> snapshot(); updateClip(clip.id) { it.copy(flipHorizontal = !it.flipHorizontal) } }
-            "trimStart" -> selected?.let { clip -> snapshot(); updateClip(clip.id) { it.copy(trimStartMs = (it.trimStartMs + 500).coerceAtMost(it.trimEndMs - 250)) } }
-            "trimEnd" -> selected?.let { clip -> snapshot(); updateClip(clip.id) { it.copy(trimEndMs = (it.trimEndMs - 500).coerceAtLeast(it.trimStartMs + 250)) } }
+            "trimStart" -> selected?.let { clip ->
+                val minimumSource = kotlin.math.ceil(MIN_CLIP_DURATION_MS * clip.speed.toDouble()).toLong().coerceAtLeast(1L)
+                if (clip.trimEndMs - clip.trimStartMs > minimumSource) {
+                    snapshot()
+                    updateClip(clip.id) { it.copy(trimStartMs = (it.trimStartMs + minimumSource).coerceAtMost(it.trimEndMs - minimumSource)) }
+                }
+            }
+            "trimEnd" -> selected?.let { clip ->
+                val minimumSource = kotlin.math.ceil(MIN_CLIP_DURATION_MS * clip.speed.toDouble()).toLong().coerceAtLeast(1L)
+                if (clip.trimEndMs - clip.trimStartMs > minimumSource) {
+                    snapshot()
+                    updateClip(clip.id) { it.copy(trimEndMs = (it.trimEndMs - minimumSource).coerceAtLeast(it.trimStartMs + minimumSource)) }
+                }
+            }
             "brightness" -> selected?.let { clip -> snapshot(); updateClip(clip.id) { it.copy(brightness = ((value?.toFloatOrNull()?.minus(1f)) ?: (it.brightness + .1f)).coerceIn(-1f, 1f)) } }
             "contrast" -> selected?.let { clip -> snapshot(); updateClip(clip.id) { it.copy(contrast = (value?.toFloatOrNull() ?: (it.contrast + .1f)).coerceIn(0f, 2f)) } }
             "saturation" -> selected?.let { clip -> snapshot(); updateClip(clip.id) { it.copy(saturation = (value?.toFloatOrNull() ?: (it.saturation + .1f)).coerceIn(0f, 2f)) } }

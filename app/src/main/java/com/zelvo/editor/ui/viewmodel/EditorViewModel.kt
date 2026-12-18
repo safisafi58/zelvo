@@ -237,6 +237,17 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
                 val clip = TimelineClip(kind = kind, uri = "", text = value ?: if (kind == TrackKind.STICKER) "⭐" else "Your text", sourceDurationMs = 3000, trimEndMs = 3000)
                 updateProject { it.copy(clips = it.clips + clip) }; selectClip(clip.id)
             }
+            "filter" -> {
+                val parts = value.orEmpty().split("|")
+                val name = parts.getOrNull(0)?.takeIf { it.isNotBlank() } ?: "None"
+                val intensity = parts.getOrNull(1)?.toFloatOrNull()?.coerceIn(0f, 100f) ?: 100f
+                val targetIds = selected?.takeIf { it.kind == TrackKind.VIDEO || it.kind == TrackKind.PHOTO }?.let { setOf(it.id) }
+                    ?: _uiState.value.project.clips.filter { it.kind == TrackKind.VIDEO || it.kind == TrackKind.PHOTO }.map { it.id }.toSet()
+                if (targetIds.isNotEmpty()) {
+                    snapshot()
+                    updateProject { p -> p.copy(clips = p.clips.map { clip -> if (clip.id in targetIds) clip.copy(filterName = name, filterIntensity = intensity) else clip }) }
+                }
+            }
             "transition" -> selected?.let { clip -> snapshot(); updateClip(clip.id) { it.copy(transition = value ?: "Fade") } }
             "animation" -> selected?.let { clip -> snapshot(); updateClip(clip.id) { it.copy(animation = value ?: "Fade In") } }
         }

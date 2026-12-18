@@ -4,7 +4,10 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color as AndroidColor
 import android.media.MediaMetadataRetriever
+import android.util.LruCache
 import android.media.MediaRecorder
 import android.net.Uri
 import android.os.Build
@@ -18,6 +21,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -53,6 +59,8 @@ import com.zelvo.editor.data.model.EditorProject
 import com.zelvo.editor.data.model.CanvasPresets
 import com.zelvo.editor.data.model.TrackKind
 import com.zelvo.editor.media.MediaEngine
+import com.zelvo.editor.media.FilterPresets
+import com.zelvo.editor.media.VideoFilterPreset
 import com.zelvo.editor.ui.components.*
 import com.zelvo.editor.ui.theme.*
 import com.zelvo.editor.ui.viewmodel.EditorUiState
@@ -93,6 +101,19 @@ fun EditorScreen(
     var exportFps by remember { mutableStateOf("30") }
     var exportQuality by remember { mutableFloatStateOf(.82f) }
     var textValue by remember { mutableStateOf("Your text") }
+    var previewFilterName by remember { mutableStateOf("None") }
+    var previewFilterIntensity by remember { mutableFloatStateOf(100f) }
+
+    val previewVideoClip = state.project.clips.firstOrNull { it.id == state.selectedClipId && (it.kind == TrackKind.VIDEO || it.kind == TrackKind.PHOTO) }
+        ?: state.project.clips.firstOrNull { (it.kind == TrackKind.VIDEO || it.kind == TrackKind.PHOTO) && currentPosition >= it.startMs && currentPosition <= it.endOnTimelineMs }
+        ?: state.project.clips.firstOrNull { it.kind == TrackKind.VIDEO || it.kind == TrackKind.PHOTO }
+    val previewSourceTimeMs = previewVideoClip?.let { (it.trimStartMs + ((currentPosition - it.startMs).coerceAtLeast(0L) * it.speed).toLong()).coerceIn(it.trimStartMs, it.trimEndMs) } ?: 0L
+
+    LaunchedEffect(previewVideoClip?.id, previewVideoClip?.filterName, previewVideoClip?.filterIntensity, activeTool, previewFilterName, previewFilterIntensity) {
+        val name = if (activeTool == "Filter") previewFilterName else previewVideoClip?.filterName ?: "None"
+        val intensity = if (activeTool == "Filter") previewFilterIntensity else previewVideoClip?.filterIntensity ?: 100f
+        runCatching { player.setVideoEffects(FilterPresets.effects(name, intensity)) }
+    }
 
     val tools = listOf(
         EditorTool("Trim","trim"), EditorTool("Split","split"), EditorTool("Speed","speed"),
@@ -164,6 +185,7 @@ fun EditorScreen(
             exportProgress = 0
             MediaEngine.exportClip(
                 context, clip.uri, state.project, exportResolution,
+                filterName = clip.filterName, filterIntensity = clip.filterIntensity,
                 onProgress = { exportProgress = it },
                 onComplete = { file ->
                     exportedUri = saveExportToGallery(context, file)
@@ -283,7 +305,13 @@ fun EditorScreen(
                                     recordingFile?.let { onAction("audioUri", Uri.fromFile(it).toString()) }
                                     recordingFile = null
                                 } else micPermission.launch(android.Manifest.permission.RECORD_AUDIO)
-                            } else activeTool = tool.title
+                            } else {
+                                if (tool.title == "Filter") {
+                                    previewFilterName = previewVideoClip?.filterName ?: "None"
+                                    previewFilterIntensity = previewVideoClip?.filterIntensity ?: 100f
+                                }
+                                activeTool = tool.title
+                            }
                         }
                     }
                 }
@@ -298,7 +326,18 @@ fun EditorScreen(
                         title = toolName,
                         textValue = textValue,
                         onTextChange = { textValue = it },
-                        onCancel = { activeTool = null },
+                        onCancel = {
+                            if (toolName == "Filter") {
+                                previewFilterName = previewVideoClip?.filterName ?: "None"
+                                previewFilterIntensity = previewVideoClip?.filterIntensity ?: 100f
+                            }
+                            activeTool = null
+                        },
+                        previewClip = previewVideoClip,
+                        previewFrameTimeMs = previewSourceTimeMs,
+                        initialFilter = previewVideoClip?.filterName ?: "None",
+                        initialFilterIntensity = previewVideoClip?.filterIntensity ?: 100f,
+                        onFilterPreview = { name, intensity -> previewFilterName = name; previewFilterIntensity = intensity },
                         onApply = { action, value ->
                             if (action == "canvasSettings") {
                                 val parts = value.orEmpty().split("|")
@@ -587,9 +626,25 @@ private fun ToolPanel(
     textValue: String,
     onTextChange: (String) -> Unit,
     onCancel: () -> Unit,
+    previewClip: TimelineClip?,
+    previewFrameTimeMs: Long,
+    initialFilter: String,
+    initialFilterIntensity: Float,
+    onFilterPreview: (String, Float) -> Unit,
     onApply: (String, String?) -> Unit
 ) {
     var amount by remember(title) { mutableFloatStateOf(1f) }
+    var selectedFilter by remember(title) { mutableStateOf(initialFilter) }
+    var filterIntensity by remember(title) { mutableFloatStateOf(initialFilterIntensity) }
+    var filterCategory by remember(title) { mutableStateOf(FilterPresets.find(initialFilter)?.category ?: "Popular") }
+    val filterItems = remember(filterCategory) { listOf(VideoFilterPreset("None", "Popular")) + FilterPresets.forCategory(filterCategory) }
+    val filterListState = rememberLazyListState()
+    LaunchedEffect(title, selectedFilter, filterCategory) {
+        if (title == "Filter") {
+            val index = filterItems.indexOfFirst { it.name == selectedFilter }
+            if (index >= 0) filterListState.animateScrollToItem(index)
+        }
+    }
     var choice by remember(title) { mutableStateOf(if (title == "Canvas") "9:16" else "Fade") }
     var canvasFit by remember(title) { mutableStateOf("FIT") }
     var canvasBackground by remember(title) { mutableStateOf("BLUR") }
@@ -597,7 +652,7 @@ private fun ToolPanel(
         "Trim" -> "trimStart"
         "Speed" -> "speed"
         "Volume" -> "volume"
-        "Filter" -> "transition"
+        "Filter" -> "filter"
         "Adjust" -> "brightness"
         "Transition" -> "transition"
         "Canvas" -> "aspect"
@@ -710,8 +765,36 @@ private fun ToolPanel(
                     decorationBox = { inner -> if (textValue.isEmpty()) ZelvoText("Enter text", TextMuted, 13); inner() }
                 )
             }
-            "Filter" -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Original","Warm","Cool","Mono","Vintage").forEach { ToolChip(it, choice==it) { choice=it } }
+            "Filter" -> {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterPresets.categories.forEach { category -> ToolChip(category, filterCategory == category) { filterCategory = category } }
+                }
+                Spacer(Modifier.height(8.dp))
+                LazyRow(state = filterListState, horizontalArrangement = Arrangement.spacedBy(9.dp), contentPadding = PaddingValues(horizontal = 2.dp)) {
+                    items(filterItems, key = { it.name }) { preset ->
+                        Column(Modifier.width(78.dp).clickable {
+                            selectedFilter = preset.name
+                            onFilterPreview(selectedFilter, filterIntensity)
+                        }, horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(Modifier.size(76.dp).clip(RoundedCornerShape(10.dp))
+                                .border(if (selectedFilter == preset.name) 2.dp else 1.dp, if (selectedFilter == preset.name) Accent else Stroke, RoundedCornerShape(10.dp))) {
+                                FilterPreviewThumbnail(previewClip?.uri.orEmpty(), previewFrameTimeMs, preset, filterIntensity, Modifier.fillMaxSize())
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            ZelvoText(preset.name, if (selectedFilter == preset.name) Accent else TextPrimary, 11, if (selectedFilter == preset.name) FontWeight.Bold else FontWeight.Medium)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    ZelvoText("Intensity", TextMuted, 11, FontWeight.SemiBold)
+                    Spacer(Modifier.weight(1f))
+                    ZelvoText("${filterIntensity.roundToInt()}%", Accent, 11, FontWeight.Bold)
+                }
+                FilterIntensitySlider(filterIntensity) {
+                    filterIntensity = it
+                    onFilterPreview(selectedFilter, it)
+                }
             }
             "Adjust" -> {
                 ZelvoText("Brightness", TextMuted, 10)
@@ -740,13 +823,13 @@ private fun ToolPanel(
                 val value = when(title) {
                     "Speed","Volume","Adjust" -> amount.toString()
                     "Canvas" -> "$choice|$canvasFit|$canvasBackground"
-                    "Filter","Transition","Sticker" -> choice
+                    "Filter" -> "$selectedFilter|${filterIntensity.roundToInt()}"
+                    "Transition","Sticker" -> choice
                     "Text" -> textValue
                     else -> null
                 }
                 val mapped = when(title) {
                     "Canvas" -> "canvasSettings"
-                    "Filter" -> "filter"
                     "Adjust" -> "brightness"
                     "Sticker" -> "sticker"
                     else -> action
@@ -754,6 +837,97 @@ private fun ToolPanel(
                 onApply(mapped, value)
             }, Accent)
         }
+    }
+}
+
+
+private object FilterFrameCache {
+    private val cache = object : LruCache<String, Bitmap>(6 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
+    }
+    fun get(key: String): Bitmap? = cache.get(key)
+    fun put(key: String, bitmap: Bitmap) { cache.put(key, bitmap) }
+}
+
+@Composable
+private fun FilterPreviewThumbnail(uri: String, frameTimeMs: Long, preset: VideoFilterPreset, intensity: Float, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val frameBucket = (frameTimeMs.coerceAtLeast(0L) / 250L) * 250L
+    val amount = intensity.roundToInt()
+    val bitmap by produceState<Bitmap?>(null, uri, frameBucket, preset.name, amount) {
+        value = withContext(Dispatchers.IO) {
+            if (uri.isBlank()) null else {
+                val key = "$uri|$frameBucket|${preset.name}|$amount"
+                FilterFrameCache.get(key) ?: runCatching {
+                    val decoded = runCatching {
+                        val retriever = MediaMetadataRetriever()
+                        try {
+                            retriever.setDataSource(context, Uri.parse(uri))
+                            retriever.getFrameAtTime(frameBucket * 1000L, MediaMetadataRetriever.OPTION_CLOSEST)
+                        } finally { runCatching { retriever.release() } }
+                    }.getOrNull() ?: context.contentResolver.openInputStream(Uri.parse(uri))?.use { BitmapFactory.decodeStream(it) }
+                    decoded?.let { original ->
+                        val width = 160
+                        val height = (original.height * width.toFloat() / original.width.coerceAtLeast(1)).roundToInt().coerceAtLeast(1)
+                        val small = Bitmap.createScaledBitmap(original, width, height, true)
+                        if (small !== original) original.recycle()
+                        val result = applyFilterToBitmap(small, preset, amount)
+                        small.recycle()
+                        FilterFrameCache.put(key, result)
+                        result
+                    }
+                }.getOrNull()
+            }
+        }
+    }
+    if (bitmap != null) Image(bitmap!!.asImageBitmap(), null, modifier = modifier)
+    else Box(modifier.background(SurfaceSoft), contentAlignment = Alignment.Center) {
+        ZelvoIcon("film", tint = TextMuted, modifier = Modifier.size(24.dp))
+    }
+}
+
+private fun applyFilterToBitmap(source: Bitmap, preset: VideoFilterPreset, intensity: Int): Bitmap {
+    val amount = intensity.coerceIn(0, 100) / 100f
+    val pixels = IntArray(source.width * source.height)
+    source.getPixels(pixels, 0, source.width, 0, 0, source.width, source.height)
+    val hsv = FloatArray(3)
+    for (i in pixels.indices) {
+        val color = pixels[i]
+        AndroidColor.colorToHSV(color, hsv)
+        hsv[0] = (hsv[0] + preset.hue * amount + 360f) % 360f
+        hsv[1] = (hsv[1] * (1f + preset.saturation / 100f * amount)).coerceIn(0f, 1f)
+        hsv[2] = (hsv[2] + preset.lightness / 100f * amount).coerceIn(0f, 1f)
+        val adjusted = AndroidColor.HSVToColor(AndroidColor.alpha(color), hsv)
+        val red = (AndroidColor.red(adjusted) * (1f + (preset.red - 1f) * amount)).roundToInt().coerceIn(0, 255)
+        val green = (AndroidColor.green(adjusted) * (1f + (preset.green - 1f) * amount)).roundToInt().coerceIn(0, 255)
+        val blue = (AndroidColor.blue(adjusted) * (1f + (preset.blue - 1f) * amount)).roundToInt().coerceIn(0, 255)
+        pixels[i] = AndroidColor.argb(AndroidColor.alpha(adjusted), red, green, blue)
+    }
+    return Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888).apply {
+        setPixels(pixels, 0, source.width, 0, 0, source.width, source.height)
+    }
+}
+
+@Composable
+private fun FilterIntensitySlider(value: Float, onValue: (Float) -> Unit) {
+    Box(
+        Modifier.fillMaxWidth().height(34.dp)
+            .pointerInput(Unit) {
+                detectDragGestures { change, _ ->
+                    change.consume()
+                    onValue((change.position.x / size.width.coerceAtLeast(1) * 100f).coerceIn(0f, 100f))
+                }
+            }
+            .pointerInput(Unit) {
+                detectTapGestures { point ->
+                    onValue((point.x / size.width.coerceAtLeast(1) * 100f).coerceIn(0f, 100f))
+                }
+            },
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Box(Modifier.fillMaxWidth().height(4.dp).background(SurfaceSoft, CircleShape))
+        Box(Modifier.fillMaxWidth((value / 100f).coerceIn(0f, 1f)).height(4.dp).background(Accent, CircleShape))
+        Box(Modifier.offset(x = (value / 100f * 280f).dp).size(14.dp).background(Accent, CircleShape))
     }
 }
 

@@ -56,6 +56,8 @@ data class TimelineClip(
     val brightness: Float = 0f,
     val contrast: Float = 1f,
     val saturation: Float = 1f,
+    val filterName: String = "None",
+    val filterIntensity: Float = 100f,
     val text: String = "",
     val textColor: Long = 0xFFFFFFFF,
     val textSizeSp: Float = 28f,
@@ -104,6 +106,7 @@ data class EditorProject(
                     put("rotation", clip.rotation); put("flipHorizontal", clip.flipHorizontal)
                     put("flipVertical", clip.flipVertical); put("brightness", clip.brightness.toDouble())
                     put("contrast", clip.contrast.toDouble()); put("saturation", clip.saturation.toDouble())
+                    put("filterName", clip.filterName); put("filterIntensity", clip.filterIntensity.toDouble())
                     put("text", clip.text); put("textColor", clip.textColor)
                     put("textSizeSp", clip.textSizeSp.toDouble()); put("animation", clip.animation)
                     put("transition", clip.transition)
@@ -128,6 +131,7 @@ data class EditorProject(
                         rotation = c.optInt("rotation"), flipHorizontal = c.optBoolean("flipHorizontal"),
                         flipVertical = c.optBoolean("flipVertical"), brightness = c.optDouble("brightness").toFloat(),
                         contrast = c.optDouble("contrast", 1.0).toFloat(), saturation = c.optDouble("saturation", 1.0).toFloat(),
+                        filterName = c.optString("filterName", "None"), filterIntensity = c.optDouble("filterIntensity", 100.0).toFloat(),
                         text = c.optString("text"), textColor = c.optLong("textColor", 0xFFFFFFFF),
                         textSizeSp = c.optDouble("textSizeSp", 28.0).toFloat(),
                         animation = c.optString("animation", "None"), transition = c.optString("transition", "None")

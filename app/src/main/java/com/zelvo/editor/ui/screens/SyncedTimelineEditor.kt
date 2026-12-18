@@ -1,5 +1,12 @@
 package com.zelvo.editor.ui.screens
 
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import android.util.LruCache
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -10,6 +17,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -19,6 +31,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.geometry.Offset
 import com.zelvo.editor.data.model.TimelineClip
@@ -71,7 +84,10 @@ fun SyncedTimelineEditor(
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             ZelvoText("TIMELINE", TextMuted, 9, FontWeight.Bold)
             Spacer(Modifier.weight(1f))
-            ZelvoText(formatTimelineTime(playheadMs) + " / " + formatTimelineTime(duration), Accent, 10, FontWeight.Bold)
+            Row(Modifier.background(SurfaceRaised, RoundedCornerShape(8.dp)).padding(horizontal = 9.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                ZelvoText(formatTimelineTime(playheadMs), Color(0xFFD0D0D6), 14, FontWeight.Bold)
+            }
+            ZelvoText("  /  " + formatTimelineTime(duration), TextMuted, 11, FontWeight.Medium)
         }
         Box(Modifier.fillMaxWidth().height(134.dp)
             .pointerInput(duration, scale) {
@@ -87,7 +103,7 @@ fun SyncedTimelineEditor(
             Row(Modifier.fillMaxSize().horizontalScroll(scroll)) {
                 Spacer(Modifier.width(with(density) { (viewportPx / 2f).toDp() }))
                 Column(Modifier.width(contentWidth)) {
-                    TimelineRulerCanvas(duration, timelineState.pixelsPerSecond, Modifier.fillMaxWidth().height(24.dp))
+                    TimelineRulerCanvas(duration, timelineState.pixelsPerSecond, Modifier.fillMaxWidth().height(30.dp))
                     TimelineLaneRow("VIDEO", video, selectedId, Accent, timelineState.pixelsPerSecond, 48.dp, onSelect)
                     TimelineLaneRow("TEXT", texts, selectedId, TrackText, timelineState.pixelsPerSecond, 22.dp, onSelect)
                     TimelineLaneRow("STICKERS", stickers, selectedId, TrackSticker, timelineState.pixelsPerSecond, 22.dp, onSelect)
@@ -106,14 +122,36 @@ fun SyncedTimelineEditor(
 
 @Composable
 private fun TimelineRulerCanvas(durationMs: Long, pixelsPerSecond: Float, modifier: Modifier) {
+    val density = LocalDensity.current
+    val labelSizePx = with(density) { 12.sp.toPx() }
     Canvas(modifier) {
         val last = (durationMs / 1000L).toInt() + 1
+        val required = kotlin.math.ceil(58f / pixelsPerSecond.coerceAtLeast(1f)).toInt().coerceAtLeast(1)
+        val step = when {
+            required <= 1 -> 1
+            required <= 2 -> 2
+            required <= 5 -> 5
+            required <= 10 -> 10
+            else -> ((required + 4) / 5) * 5
+        }
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.rgb(208, 208, 214)
+            textSize = labelSizePx
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+        }
         for (second in 0..last) {
             val x = second * pixelsPerSecond
             if (x > size.width) break
-            val major = second % 5 == 0
-            drawLine(if (major) Color.LightGray else Color.DarkGray, Offset(x, 0f), Offset(x, if (major) size.height * .78f else size.height * .35f), if (major) 1.5f else 1f)
-            if (major) drawContext.canvas.nativeCanvas.drawText("%02d:%02d".format(second / 60, second % 60), x + 3f, size.height - 2f, android.graphics.Paint().apply { color = android.graphics.Color.LTGRAY; textSize = 9f; isAntiAlias = true })
+            val major = second % step == 0
+            drawLine(
+                if (major) Color(0xFFD0D0D6).copy(alpha = .78f) else Color(0xFF77777F).copy(alpha = .7f),
+                Offset(x, 0f), Offset(x, if (major) size.height * .72f else size.height * .28f),
+                if (major) 1.1f else .7f
+            )
+            if (major && x + 50f < size.width) {
+                val label = "%02d:%02d".format(second / 60, second % 60)
+                drawContext.canvas.nativeCanvas.drawText(label, x + 4f, size.height - 2f, paint)
+            }
         }
     }
 }
@@ -121,17 +159,70 @@ private fun TimelineRulerCanvas(durationMs: Long, pixelsPerSecond: Float, modifi
 @Composable
 private fun TimelineLaneRow(label: String, items: List<TimelineClip>, selectedId: String?, tint: Color, pixelsPerSecond: Float, height: androidx.compose.ui.unit.Dp, onSelect: (String) -> Unit) {
     val density = LocalDensity.current
+    val context = LocalContext.current
     Box(Modifier.fillMaxWidth().height(height).padding(vertical = 1.dp)) {
         items.forEach { clip ->
             val x = with(density) { (clip.startMs * pixelsPerSecond / 1000f).toDp() }
             val w = with(density) { (clip.durationMs * pixelsPerSecond / 1000f).coerceAtLeast(18f).toDp() }
             val selected = clip.id == selectedId
-            Box(Modifier.offset(x = x).width(w).fillMaxHeight().clip(RoundedCornerShape(4.dp)).background(tint.copy(alpha = .72f)).border(if (selected) 2.dp else 1.dp, if (selected) Accent else tint, RoundedCornerShape(4.dp)).clickable { onSelect(clip.id) }, contentAlignment = Alignment.CenterStart) {
-                val title = if (clip.text.isNotBlank()) clip.text else label
-                ZelvoText(title, Color.White, 7, FontWeight.Medium, Modifier.padding(horizontal = 4.dp))
+            Box(
+                Modifier.offset(x = x).width(w).fillMaxHeight().clip(RoundedCornerShape(4.dp))
+                    .background(tint.copy(alpha = .72f))
+                    .border(if (selected) 2.dp else 1.dp, if (selected) Accent else tint, RoundedCornerShape(4.dp))
+                    .clickable { onSelect(clip.id) }
+            ) {
+                if (clip.kind == TrackKind.VIDEO || clip.kind == TrackKind.PHOTO) {
+                    val frameCount = (w.value / 48f).toInt().coerceIn(1, 8)
+                    Row(Modifier.fillMaxSize()) {
+                        repeat(frameCount) { frameIndex ->
+                            val sourceMs = (clip.trimStartMs + ((clip.trimEndMs - clip.trimStartMs).coerceAtLeast(0L) * frameIndex / frameCount)).coerceAtMost(clip.trimEndMs)
+                            TimelineVideoThumbnail(clip.uri, sourceMs * 1000L, clip.kind == TrackKind.PHOTO, Modifier.weight(1f).fillMaxHeight(), context)
+                        }
+                    }
+                } else if (clip.text.isNotBlank()) {
+                    ZelvoText(clip.text, Color.White, 7, FontWeight.Medium, Modifier.align(Alignment.CenterStart).padding(horizontal = 4.dp))
+                }
             }
         }
     }
+}
+
+private object TimelineThumbCache {
+    private val cache = object : LruCache<String, Bitmap>(8 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
+    }
+    fun get(key: String): Bitmap? = cache.get(key)
+    fun put(key: String, value: Bitmap) { cache.put(key, value) }
+}
+
+@Composable
+private fun TimelineVideoThumbnail(uri: String, timeUs: Long, isPhoto: Boolean, modifier: Modifier, context: Context) {
+    val bitmap by produceState<Bitmap?>(null, uri, timeUs, isPhoto) {
+        value = withContext(Dispatchers.IO) {
+            val key = "$uri|$timeUs|$isPhoto"
+            TimelineThumbCache.get(key) ?: runCatching {
+                val decoded = if (isPhoto) {
+                    context.contentResolver.openInputStream(Uri.parse(uri))?.use { BitmapFactory.decodeStream(it) }
+                } else {
+                    val retriever = MediaMetadataRetriever()
+                    try {
+                        retriever.setDataSource(context, Uri.parse(uri))
+                        retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                    } finally { runCatching { retriever.release() } }
+                }
+                decoded?.let { source ->
+                    val width = 144
+                    val height = (source.height * width.toFloat() / source.width.coerceAtLeast(1)).toInt().coerceAtLeast(1)
+                    val small = Bitmap.createScaledBitmap(source, width, height, true)
+                    if (small !== source) source.recycle()
+                    TimelineThumbCache.put(key, small)
+                    small
+                }
+            }.getOrNull()
+        }
+    }
+    if (bitmap != null) Image(bitmap!!.asImageBitmap(), null, modifier = modifier)
+    else Box(modifier.background(SurfaceSoft))
 }
 
 private fun formatTimelineTime(ms: Long): String {

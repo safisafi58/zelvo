@@ -21,8 +21,11 @@ import kotlin.math.roundToInt
 data class ExportSize(val width: Int, val height: Int)
 
 object MediaEngine {
+    @OptIn(UnstableApi::class)
     fun createPlayer(context: Context): androidx.media3.exoplayer.ExoPlayer =
-        androidx.media3.exoplayer.ExoPlayer.Builder(context.applicationContext).build()
+        androidx.media3.exoplayer.ExoPlayer.Builder(context.applicationContext).build().also {
+            it.setVideoEffects(emptyList())
+        }
 
     fun setPlaylist(player: androidx.media3.exoplayer.ExoPlayer, uris: List<String>) {
         player.setMediaItems(uris.map(MediaItem::fromUri))
@@ -63,6 +66,8 @@ object MediaEngine {
         uri: String,
         project: EditorProject,
         resolution: String,
+        filterName: String = "None",
+        filterIntensity: Float = 100f,
         onProgress: (Int) -> Unit = {},
         onComplete: (File) -> Unit,
         onFailure: (Throwable) -> Unit
@@ -113,6 +118,7 @@ object MediaEngine {
             if (zoom > 1.001f || kotlin.math.abs(project.canvasOffsetX) > .001f || kotlin.math.abs(project.canvasOffsetY) > .001f) {
                 videoEffects.add(Crop(centerX - half, centerX + half, centerY - half, centerY + half))
             }
+            videoEffects.addAll(FilterPresets.effects(filterName, filterIntensity))
             videoEffects.add(presentation)
             val edited = EditedMediaItem.Builder(MediaItem.fromUri(uri))
                 .setEffects(Effects(emptyList(), videoEffects))

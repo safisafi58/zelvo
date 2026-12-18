@@ -170,7 +170,7 @@ fun EditorScreen(
             withFrameNanos {
                 val items = state.project.clips.filter { it.kind == TrackKind.VIDEO || it.kind == TrackKind.PHOTO }.sortedBy { it.startMs }
                 val active = items.getOrNull(player.currentMediaItemIndex)
-                val position = if (active != null) active.startMs + (player.currentPosition.coerceAtLeast(0L) / active.speed.coerceAtLeast(.25f)).toLong() else player.currentPosition.coerceAtLeast(0L)
+                val position = if (active != null) active.startMs + ((player.currentPosition - active.trimStartMs).coerceAtLeast(0L) / active.speed.coerceAtLeast(.25f)).toLong() else player.currentPosition.coerceAtLeast(0L)
                 currentPosition = position
                 timelineState.positionMs = position
                 onAction("playhead", position.toString())

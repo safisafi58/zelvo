@@ -471,7 +471,10 @@ fun EditorScreen(
                             onCancel = {
                                 val from = selectedTransitionFrom
                                 val to = selectedTransitionTo
-                                if (from != null && to != null) onAction(if (transitionOriginalName == "None") "removeJunctionTransition" else "setJunctionTransition", from + "|" + to + "|" + transitionOriginalName + "|" + transitionOriginalDuration.toLong())
+                                if (from != null && to != null && transitionName != transitionOriginalName) {
+                                    onAction(if (transitionOriginalName == "None") "removeJunctionTransition" else "setJunctionTransition",
+                                        from + "|" + to + "|" + transitionOriginalName + "|" + transitionOriginalDuration.toLong())
+                                }
                                 activeTool = null
                             },
                             onConfirm = {

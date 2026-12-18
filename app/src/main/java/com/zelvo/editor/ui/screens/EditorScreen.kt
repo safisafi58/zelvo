@@ -462,8 +462,9 @@ private fun ClipThumbnail(uri: String, timeUs: Long, modifier: Modifier, context
             }.getOrNull()
         }
     }
-    if (bitmap != null) {
-        Image(bitmap.asImageBitmap(), null, modifier = modifier)
+    val frameBitmap = bitmap
+    if (frameBitmap != null) {
+        Image(frameBitmap.asImageBitmap(), null, modifier = modifier)
     } else {
         Box(modifier.background(SurfaceSoft), contentAlignment = Alignment.Center) {
             ZelvoIcon("photo", tint = TextMuted, modifier = Modifier.size(15.dp))
@@ -621,7 +622,7 @@ private fun PanelSlider(value: Float, min: Float, max: Float, onValue: (Float) -
     ) {
         Box(Modifier.fillMaxWidth().height(4.dp).background(SurfaceSoft, CircleShape))
         Box(Modifier.fillMaxWidth(((value-min)/(max-min)).coerceIn(0f,1f)).height(4.dp).background(Accent, CircleShape))
-        Box(Modifier.offset(x = (value-min)/(max-min)*280.dp).size(14.dp).background(Accent, CircleShape))
+        Box(Modifier.offset(x = (((value-min)/(max-min))*280f).dp).size(14.dp).background(Accent, CircleShape))
     }
 }
 

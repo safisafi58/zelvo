@@ -16,7 +16,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.Stroke as DrawStroke
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -83,7 +83,7 @@ fun ZelvoIcon(
     Canvas(modifier.size(24.dp)) {
         val w = size.width
         val h = size.height
-        val s = Stroke(width = strokeWidth * density, cap = StrokeCap.Round)
+        val s = DrawStroke(width = strokeWidth * density, cap = StrokeCap.Round)
         fun line(x1: Float, y1: Float, x2: Float, y2: Float) =
             drawLine(tint, Offset(x1*w, y1*h), Offset(x2*w, y2*h), strokeWidth*density, StrokeCap.Round)
         fun circle(cx: Float, cy: Float, r: Float) =

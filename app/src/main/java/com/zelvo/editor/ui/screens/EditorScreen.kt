@@ -363,10 +363,13 @@ fun EditorScreen(
                     selectedTransitionFrom = fromId
                     selectedTransitionTo = toId
                     val existing = state.project.transitions.firstOrNull { it.fromClipId == fromId && it.toClipId == toId }
+                    val left = state.project.clips.firstOrNull { it.id == fromId }
+                    val right = state.project.clips.firstOrNull { it.id == toId }
+                    val maxDuration = minOf(2000L, minOf(left?.durationMs ?: 200L, right?.durationMs ?: 200L) / 2L).coerceAtLeast(100L)
                     transitionName = existing?.name ?: "None"
-                    transitionDuration = existing?.durationMs?.toFloat() ?: 500f
+                    transitionDuration = (existing?.durationMs?.toFloat() ?: 500f).coerceAtMost(maxDuration.toFloat()).coerceAtLeast(100f)
                     transitionOriginalName = existing?.name ?: "None"
-                    transitionOriginalDuration = existing?.durationMs?.toFloat() ?: 500f
+                    transitionOriginalDuration = transitionDuration
                     activeTool = "Transition"
                 }
             )
@@ -456,12 +459,15 @@ fun EditorScreen(
                                 if (from != null && to != null) onAction(if (name == "None") "removeJunctionTransition" else "setJunctionTransition", from + "|" + to + "|" + name + "|" + transitionDuration.toLong())
                             },
                             onDurationChange = { duration ->
-                                transitionDuration = duration
+                                val left = state.project.clips.firstOrNull { it.id == selectedTransitionFrom }
+                                val right = state.project.clips.firstOrNull { it.id == selectedTransitionTo }
+                                val maximum = minOf(2000L, minOf(left?.durationMs ?: 200L, right?.durationMs ?: 200L) / 2L).coerceAtLeast(100L)
+                                transitionDuration = duration.coerceIn(100f, maximum.toFloat())
                                 val from = selectedTransitionFrom
                                 val to = selectedTransitionTo
-                                if (from != null && to != null && transitionName != "None") onAction("setJunctionTransition", from + "|" + to + "|" + transitionName + "|" + duration.toLong())
+                                if (from != null && to != null && transitionName != "None") onAction("setJunctionTransition", from + "|" + to + "|" + transitionName + "|" + transitionDuration.toLong())
                             },
-                            onApplyAll = { if (transitionName != "None") onAction("applyAllTransitions", transitionName + "|" + transitionDuration.toLong()) },
+                            onApplyAll = { onAction("applyAllTransitions", transitionName + "|" + transitionDuration.toLong()) },
                             onCancel = {
                                 val from = selectedTransitionFrom
                                 val to = selectedTransitionTo

@@ -1402,3 +1402,96 @@ private fun shareVideo(context: Context, uri: Uri, target: String) {
     runCatching { context.startActivity(if (packageName == null) Intent.createChooser(intent,"Share Zelvo video") else intent) }
         .onFailure { context.startActivity(Intent.createChooser(intent,"Share Zelvo video")) }
 }
+
+@Composable
+private fun TransitionPanel(
+    selectedName: String,
+    durationMs: Float,
+    onSelect: (String) -> Unit,
+    onDurationChange: (Float) -> Unit,
+    onApplyAll: () -> Unit,
+    onCancel: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    val catalog = listOf(
+        "Basic" to listOf("None", "Fade", "Dissolve", "Fade to Black", "Fade to White", "Cross Zoom"),
+        "Slide" to listOf("Slide Left", "Slide Right", "Slide Up", "Slide Down", "Push", "Cover", "Reveal"),
+        "Zoom" to listOf("Zoom In", "Zoom Out", "Zoom Blur", "Pulse"),
+        "Wipe" to listOf("Wipe Left", "Wipe Right", "Wipe Up", "Wipe Down", "Circle Wipe", "Clock Wipe", "Diamond Wipe"),
+        "Glitch" to listOf("Glitch", "RGB Split", "Shake", "VHS"),
+        "Light" to listOf("Flash", "Light Leak", "Glow Blur"),
+        "Spin" to listOf("Spin", "Rotate", "Whirl", "Flip"),
+        "3D" to listOf("Cube", "Page Turn", "Fold")
+    )
+    var category by remember { mutableStateOf("Basic") }
+    Column(
+        Modifier.fillMaxWidth().background(Surface, RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
+            .border(1.dp, Stroke, RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            ZelvoText("TRANSITIONS", TextPrimary, 12, FontWeight.Bold)
+            Spacer(Modifier.weight(1f))
+            ZelvoText("✕", TextMuted, 20, FontWeight.Medium, Modifier.clickable(onClick = onCancel).padding(horizontal = 8.dp))
+            ZelvoText("✓", Accent, 22, FontWeight.Bold, Modifier.clickable(onClick = onConfirm).padding(horizontal = 8.dp))
+        }
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            catalog.forEach { entry ->
+                val active = category == entry.first
+                Box(
+                    Modifier.clip(RoundedCornerShape(16.dp))
+                        .background(if (active) Accent.copy(alpha = .18f) else SurfaceRaised)
+                        .border(1.dp, if (active) Accent else Stroke, RoundedCornerShape(16.dp))
+                        .clickable { category = entry.first }
+                        .padding(horizontal = 12.dp, vertical = 7.dp)
+                ) { ZelvoText(entry.first, if (active) Accent else TextMuted, 10, FontWeight.SemiBold) }
+            }
+        }
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 9.dp, bottom = 7.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            catalog.first { it.first == category }.second.forEach { name ->
+                val active = selectedName == name
+                Column(Modifier.width(70.dp).clickable { onSelect(name) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(
+                        Modifier.size(64.dp).clip(RoundedCornerShape(13.dp))
+                            .background(Brush.linearGradient(listOf(Color(0xFF252633), Color(0xFF111218))))
+                            .border(if (active) 2.dp else 1.dp, if (active) Accent else Stroke, RoundedCornerShape(13.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        ZelvoText(if (name == "None") "∅" else name.take(1).uppercase(), if (active) Accent else Color.White, 23, FontWeight.Bold)
+                    }
+                    ZelvoText(name, if (active) Accent else TextPrimary, 9, FontWeight.Medium, Modifier.padding(top = 4.dp), maxLines = 2)
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            ZelvoText("Duration", TextPrimary, 11, FontWeight.SemiBold)
+            Spacer(Modifier.weight(1f))
+            ZelvoText(String.format("%.1fs", durationMs / 1000f), Accent, 11, FontWeight.Bold)
+        }
+        var sliderWidth by remember { mutableFloatStateOf(1f) }
+        Box(
+            Modifier.fillMaxWidth().height(30.dp).pointerInput(sliderWidth) {
+                detectTapGestures { onDurationChange((it.x / size.width.coerceAtLeast(1) * 1900f + 100f).coerceIn(100f, 2000f)) }
+            }.pointerInput(sliderWidth) {
+                detectDragGestures { change, _ ->
+                    change.consume()
+                    onDurationChange((change.position.x / size.width.coerceAtLeast(1) * 1900f + 100f).coerceIn(100f, 2000f))
+                }
+            },
+            contentAlignment = Alignment.CenterStart
+        ) {
+            Box(Modifier.fillMaxWidth().height(5.dp).clip(CircleShape).background(SurfaceRaised))
+            Box(Modifier.fillMaxWidth(((durationMs - 100f) / 1900f).coerceIn(0f, 1f)).height(5.dp).clip(CircleShape).background(Accent))
+            Box(Modifier.offset(x = ((durationMs - 100f) / 1900f).coerceIn(0f, 1f) * 270.dp).size(14.dp).background(Accent, CircleShape).border(2.dp, Color.White, CircleShape))
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            ZelvoText("0.1s", TextMuted, 9, FontWeight.Normal)
+            Spacer(Modifier.weight(1f))
+            ZelvoText("2.0s", TextMuted, 9, FontWeight.Normal)
+            Spacer(Modifier.width(10.dp))
+            Box(Modifier.clip(RoundedCornerShape(8.dp)).background(SurfaceRaised).clickable(onClick = onApplyAll).padding(horizontal = 12.dp, vertical = 8.dp)) {
+                ZelvoText("Apply to all", Accent, 10, FontWeight.Bold)
+            }
+        }
+    }
+}

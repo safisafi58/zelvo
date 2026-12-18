@@ -796,13 +796,17 @@ private fun ToolPanel(
                                 Modifier.fillMaxWidth().height(38.dp).align(Alignment.BottomCenter)
                                     .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .70f))))
                             )
-                            ZelvoText(
-                                preset.name,
-                                if (selected) Accent else Color.White,
-                                10,
-                                FontWeight.Medium,
-                                Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 2.dp, vertical = 5.dp),
-                                maxLines = 1
+                            androidx.compose.foundation.text.BasicText(
+                                text = preset.name,
+                                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 2.dp, vertical = 5.dp),
+                                style = androidx.compose.ui.text.TextStyle(
+                                    color = if (selected) Accent else Color.White,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                ),
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                             )
                         }
                     }

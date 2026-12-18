@@ -159,6 +159,41 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     fun perform(action: String, value: String? = null) {
         if (action == "select") { _uiState.value = _uiState.value.copy(selectedClipId = value); return }
         if (action == "playhead") { _uiState.value = _uiState.value.copy(project = _uiState.value.project.copy(playheadMs = value?.toLongOrNull() ?: 0L)); return }
+        if (action == "trimGestureStart") { snapshot(); return }
+        if (action == "trimGestureEnd") return
+        if (action == "trimGestureDelta") {
+            val parts = value.orEmpty().split("|")
+            if (parts.size == 3) {
+                val id = parts[0]
+                val isLeft = parts[1] == "left"
+                val deltaMs = parts[2].toLongOrNull() ?: 0L
+                updateClip(id) { clip ->
+                    val speed = clip.speed.coerceAtLeast(.25f)
+                    val minSourceDuration = (500L * speed).toLong().coerceAtLeast(1L)
+                    if (isLeft) {
+                        val maxStart = (clip.trimEndMs - minSourceDuration).coerceAtLeast(0L)
+                        var target = (clip.trimStartMs + (deltaMs * speed).toLong()).coerceIn(0L, maxStart)
+                        var shiftedStart = clip.startMs + ((target - clip.trimStartMs) / speed).toLong()
+                        if (kotlin.math.abs(shiftedStart - _uiState.value.project.playheadMs) <= 70L) {
+                            target = (clip.trimStartMs + ((_uiState.value.project.playheadMs - clip.startMs) * speed).toLong()).coerceIn(0L, maxStart)
+                            shiftedStart = clip.startMs + ((target - clip.trimStartMs) / speed).toLong()
+                        }
+                        clip.copy(trimStartMs = target, startMs = shiftedStart.coerceAtLeast(0L))
+                    } else {
+                        val maximumEnd = clip.sourceDurationMs.coerceAtLeast(clip.trimEndMs)
+                        val minimumEnd = (clip.trimStartMs + minSourceDuration).coerceAtMost(maximumEnd)
+                        var target = (clip.trimEndMs + (deltaMs * speed).toLong()).coerceIn(minimumEnd, maximumEnd)
+                        var proposedEnd = clip.startMs + ((target - clip.trimStartMs) / speed).toLong()
+                        if (kotlin.math.abs(proposedEnd - _uiState.value.project.playheadMs) <= 70L) {
+                            target = (clip.trimStartMs + ((_uiState.value.project.playheadMs - clip.startMs) * speed).toLong()).coerceIn(minimumEnd, maximumEnd)
+                            proposedEnd = clip.startMs + ((target - clip.trimStartMs) / speed).toLong()
+                        }
+                        clip.copy(trimEndMs = target)
+                    }
+                }
+            }
+            return
+        }
         if (action.startsWith("move:")) {
             val id = action.removePrefix("move:")
             val start = value?.toLongOrNull() ?: return

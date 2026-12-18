@@ -16,6 +16,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import com.zelvo.editor.ui.components.*
 import com.zelvo.editor.ui.theme.*
 
@@ -114,6 +115,7 @@ fun HomeScreen(
         }
     }
     if (renameFor != null) {
+        Dialog(onDismissRequest = { renameFor = null }) {
         Column(
             Modifier.fillMaxWidth().background(Surface, RoundedCornerShape(14.dp)).padding(16.dp)
         ) {
@@ -132,6 +134,7 @@ fun HomeScreen(
                     renameFor = null
                 }
             }
+        }
         }
     }
 }

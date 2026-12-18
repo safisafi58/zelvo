@@ -35,8 +35,8 @@ object MediaEngine {
                 val state = runCatching { transformer.getProgress(progressHolder) }.getOrDefault(Transformer.PROGRESS_STATE_NOT_STARTED)
                 if (state == Transformer.PROGRESS_STATE_AVAILABLE) {
                     onProgress(progressHolder.progress.coerceIn(0, 99))
-                    handler.postDelayed(this, 250)
                 }
+                if (state != Transformer.PROGRESS_STATE_NOT_STARTED) handler.postDelayed(this, 250)
             }
         }
         val listener = object : Transformer.Listener {

@@ -128,6 +128,10 @@ fun ZelvoIcon(
             "duplicate" -> { drawRoundRect(tint,Offset(.12f*w,.24f*h),Size(.58f*w,.58f*h),androidx.compose.ui.geometry.CornerRadius(3f*density),style=s); drawRoundRect(tint,Offset(.3f*w,.1f*h),Size(.58f*w,.58f*h),androidx.compose.ui.geometry.CornerRadius(3f*density),style=s) }
             "delete" -> { line(.24f,.28f,.76f,.28f); line(.36f,.18f,.64f,.18f); line(.3f,.34f,.36f,.82f); line(.7f,.34f,.64f,.82f); line(.36f,.82f,.64f,.82f) }
             "export" -> { line(.5f,.12f,.5f,.62f); line(.3f,.42f,.5f,.62f); line(.7f,.42f,.5f,.62f); line(.18f,.78f,.82f,.78f) }
+            "mic", "voice" -> {
+                drawRoundRect(tint, Offset(.36f*w,.12f*h), Size(.28f*w,.5f*h), androidx.compose.ui.geometry.CornerRadius(.14f*w), style=s)
+                line(.2f,.48f,.2f,.58f); line(.2f,.58f,.35f,.74f); line(.35f,.74f,.65f,.74f); line(.65f,.74f,.8f,.58f); line(.8f,.58f,.8f,.48f); line(.5f,.74f,.5f,.9f)
+            }
             else -> circle(.5f,.5f,.3f)
         }
     }

@@ -119,17 +119,18 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             "flip" -> selected?.let { clip -> snapshot(); updateClip(clip.id) { it.copy(flipHorizontal = !it.flipHorizontal) } }
             "trimStart" -> selected?.let { clip -> snapshot(); updateClip(clip.id) { it.copy(trimStartMs = (it.trimStartMs + 500).coerceAtMost(it.trimEndMs - 250)) } }
             "trimEnd" -> selected?.let { clip -> snapshot(); updateClip(clip.id) { it.copy(trimEndMs = (it.trimEndMs - 500).coerceAtLeast(it.trimStartMs + 250)) } }
-            "brightness" -> selected?.let { clip -> snapshot(); updateClip(clip.id) { it.copy(brightness = (it.brightness + .1f).coerceIn(-1f, 1f)) } }
+            "brightness" -> selected?.let { clip -> snapshot(); updateClip(clip.id) { it.copy(brightness = ((value?.toFloatOrNull()?.minus(1f)) ?: (it.brightness + .1f)).coerceIn(-1f, 1f)) } }
             "contrast" -> selected?.let { clip -> snapshot(); updateClip(clip.id) { it.copy(contrast = (it.contrast + .1f).coerceIn(0f, 2f)) } }
             "saturation" -> selected?.let { clip -> snapshot(); updateClip(clip.id) { it.copy(saturation = (it.saturation + .1f).coerceIn(0f, 2f)) } }
             "aspect" -> value?.let { ratio ->
                 snapshot()
-                val size = when (ratio) { "16:9" -> 1920 to 1080; "1:1" -> 1080 to 1080; "4:5" -> 1080 to 1350; else -> 1080 to 1920 }
+                val size = when (ratio) { "16:9" -> 1920 to 1080; "1:1" -> 1080 to 1080; "4:5" -> 1080 to 1350; "3:4" -> 1080 to 1440; "4:3" -> 1440 to 1080; else -> 1080 to 1920 }
                 updateProject { it.copy(aspectRatio = ratio, width = size.first, height = size.second) }
             }
-            "text" -> {
+            "text", "sticker" -> {
                 snapshot()
-                val clip = TimelineClip(kind = TrackKind.TEXT, uri = "", text = value ?: "Your text", sourceDurationMs = 3000, trimEndMs = 3000)
+                val kind = if (action == "sticker") TrackKind.STICKER else TrackKind.TEXT
+                val clip = TimelineClip(kind = kind, uri = "", text = value ?: if (kind == TrackKind.STICKER) "⭐" else "Your text", sourceDurationMs = 3000, trimEndMs = 3000)
                 updateProject { it.copy(clips = it.clips + clip) }; selectClip(clip.id)
             }
             "transition" -> selected?.let { clip -> snapshot(); updateClip(clip.id) { it.copy(transition = value ?: "Fade") } }

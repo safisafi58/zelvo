@@ -555,6 +555,7 @@ private fun ToolPanel(
                     "Filter" -> "filter"
                     "Adjust" -> "brightness"
                     "Sticker" -> "sticker"
+                    "Filter" -> "filter"
                     else -> action
                 }
                 onApply(mapped, value)

@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
@@ -343,12 +344,15 @@ private fun PreviewStage(
         BoxWithConstraints(Modifier.fillMaxWidth().heightIn(max = 290.dp), contentAlignment = Alignment.Center) {
             val canvasWidth = minOf(maxWidth, maxHeight * aspect)
             val canvasHeight = canvasWidth / aspect
+            val density = LocalDensity.current
+            val canvasWidthPx = with(density) { canvasWidth.toPx() }
+            val canvasHeightPx = with(density) { canvasHeight.toPx() }
             Box(
                 Modifier.width(canvasWidth).height(canvasHeight).clip(RoundedCornerShape(2.dp))
                     .background(when (project.backgroundMode) {
-                        "COLOR" -> Color(project.backgroundColor)
+                        "COLOR" -> androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(project.backgroundColor), Color(project.backgroundColor)))
                         "GRADIENT" -> androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(project.gradientStartColor), Color(project.gradientEndColor)))
-                        else -> Color.Black
+                        else -> androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color.Black, Color.Black))
                     })
                     .border(1.dp, Color.White.copy(alpha = .72f), RoundedCornerShape(2.dp))
                     .pointerInput(project.id) {
@@ -366,7 +370,7 @@ private fun PreviewStage(
                 contentAlignment = Alignment.Center
             ) {
                 if (hasMedia) Box(Modifier.fillMaxSize().graphicsLayer {
-                    scaleX = zoom; scaleY = zoom; translationX = panX * size.width / 2f; translationY = -panY * size.height / 2f
+                    scaleX = zoom; scaleY = zoom; translationX = panX * canvasWidthPx / 2f; translationY = -panY * canvasHeightPx / 2f
                 }) { playerView() }
                 else Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     ZelvoIcon("video", Modifier.size(32.dp), TextMuted)

@@ -186,7 +186,7 @@ fun IconLabel(
 }
 
 @Composable
-fun RoundIconButton(name: String, onClick: () -> Unit, tint: Color = TextPrimary, modifier: Modifier = Modifier) {
+fun RoundIconButton(name: String, onClick: () -> Unit, tint: Color = Color(0xFFA0A0A8), modifier: Modifier = Modifier) {
     Box(modifier.size(38.dp).background(SurfaceRaised, CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         ZelvoIcon(name, tint = tint, modifier = Modifier.size(24.dp))
     }

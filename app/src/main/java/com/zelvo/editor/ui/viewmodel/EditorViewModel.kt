@@ -183,10 +183,9 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
                         val maximumEnd = clip.sourceDurationMs.coerceAtLeast(clip.trimEndMs)
                         val minimumEnd = (clip.trimStartMs + minSourceDuration).coerceAtMost(maximumEnd)
                         var target = (clip.trimEndMs + (deltaMs * speed).toLong()).coerceIn(minimumEnd, maximumEnd)
-                        var proposedEnd = clip.startMs + ((target - clip.trimStartMs) / speed).toLong()
+                        val proposedEnd = clip.startMs + ((target - clip.trimStartMs) / speed).toLong()
                         if (kotlin.math.abs(proposedEnd - _uiState.value.project.playheadMs) <= 70L) {
                             target = (clip.trimStartMs + ((_uiState.value.project.playheadMs - clip.startMs) * speed).toLong()).coerceIn(minimumEnd, maximumEnd)
-                            proposedEnd = clip.startMs + ((target - clip.trimStartMs) / speed).toLong()
                         }
                         clip.copy(trimEndMs = target)
                     }

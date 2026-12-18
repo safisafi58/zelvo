@@ -201,9 +201,3 @@ fun ToolChip(label: String, active: Boolean = false, onClick: () -> Unit) {
     ) { ZelvoText(label, if (active) Accent else TextPrimary, 10, FontWeight.SemiBold) }
 }
 
-@Composable
-fun RoundIconButton(name: String, onClick: () -> Unit, tint: Color = TextPrimary, modifier: Modifier = Modifier) {
-    Box(modifier.size(38.dp).background(SurfaceRaised, CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        ZelvoIcon(name, tint = tint, modifier = Modifier.size(19.dp))
-    }
-}

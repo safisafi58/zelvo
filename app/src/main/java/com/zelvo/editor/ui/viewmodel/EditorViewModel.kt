@@ -303,8 +303,8 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             "trimStart" -> selected?.let { clip -> snapshot(); updateClip(clip.id) { it.copy(trimStartMs = (it.trimStartMs + 500).coerceAtMost(it.trimEndMs - 250)) } }
             "trimEnd" -> selected?.let { clip -> snapshot(); updateClip(clip.id) { it.copy(trimEndMs = (it.trimEndMs - 500).coerceAtLeast(it.trimStartMs + 250)) } }
             "brightness" -> selected?.let { clip -> snapshot(); updateClip(clip.id) { it.copy(brightness = ((value?.toFloatOrNull()?.minus(1f)) ?: (it.brightness + .1f)).coerceIn(-1f, 1f)) } }
-            "contrast" -> selected?.let { clip -> snapshot(); updateClip(clip.id) { it.copy(contrast = (it.contrast + .1f).coerceIn(0f, 2f)) } }
-            "saturation" -> selected?.let { clip -> snapshot(); updateClip(clip.id) { it.copy(saturation = (it.saturation + .1f).coerceIn(0f, 2f)) } }
+            "contrast" -> selected?.let { clip -> snapshot(); updateClip(clip.id) { it.copy(contrast = (value?.toFloatOrNull() ?: (it.contrast + .1f)).coerceIn(0f, 2f)) } }
+            "saturation" -> selected?.let { clip -> snapshot(); updateClip(clip.id) { it.copy(saturation = (value?.toFloatOrNull() ?: (it.saturation + .1f)).coerceIn(0f, 2f)) } }
             "aspect" -> value?.let { ratio ->
                 snapshot()
                 val source = _uiState.value.project.clips.firstOrNull { it.kind == TrackKind.VIDEO }

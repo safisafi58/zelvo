@@ -17,14 +17,17 @@ data class CanvasPreset(val ratio: String, val width: Int, val height: Int, val 
 
 object CanvasPresets {
     val all = listOf(
-        CanvasPreset("9:16",1080,1920,"TikTok · Reels · Shorts · Status"),
-        CanvasPreset("16:9",1920,1080,"YouTube · Facebook · TV"),
         CanvasPreset("1:1",1080,1080,"Instagram Post"),
-        CanvasPreset("4:5",1080,1350,"Instagram Feed · Facebook Feed"),
-        CanvasPreset("3:4",1080,1440,"Pinterest · Instagram"),
-        CanvasPreset("4:3",1440,1080,"Classic video"),
-        CanvasPreset("21:9",2560,1080,"Cinematic"),
-        CanvasPreset("2:3",1080,1620,"Pinterest Pin")
+        CanvasPreset("4:5",1080,1350,"Instagram Feed"),
+        CanvasPreset("9:16",1080,1920,"Reels / TikTok"),
+        CanvasPreset("16:9",1920,1080,"YouTube"),
+        CanvasPreset("3:4",1080,1440,"Portrait"),
+        CanvasPreset("4:3",1440,1080,"Classic"),
+        CanvasPreset("2:3",1080,1620,"Portrait Pin"),
+        CanvasPreset("3:2",1620,1080,"Landscape"),
+        CanvasPreset("2.35:1",1920,818,"Cinema"),
+        CanvasPreset("2:1",1920,960,"Wide"),
+        CanvasPreset("1:2",1080,2160,"Tall")
     )
     fun find(ratio: String): CanvasPreset? = all.firstOrNull { it.ratio == ratio }
     fun closest(width: Int, height: Int): CanvasPreset {
@@ -33,8 +36,8 @@ object CanvasPresets {
         return all.minByOrNull { kotlin.math.abs(kotlin.math.ln(it.aspect / input)) } ?: all[if(portrait) 0 else 1]
     }
     fun dimensions(ratio: String, sourceWidth: Int, sourceHeight: Int): Pair<Int,Int> {
-        if (ratio == "Original" && sourceWidth > 0 && sourceHeight > 0) return even(sourceWidth) to even(sourceHeight)
-        val p = find(ratio) ?: all[0]
+        if ((ratio == "Original" || ratio == "Fit") && sourceWidth > 0 && sourceHeight > 0) return even(sourceWidth) to even(sourceHeight)
+        val p = find(ratio) ?: all.firstOrNull { it.ratio == "9:16" } ?: all[0]
         return p.width to p.height
     }
     fun even(value: Int): Int = (value.coerceAtLeast(2) / 2) * 2

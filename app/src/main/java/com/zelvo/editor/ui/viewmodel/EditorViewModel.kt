@@ -413,7 +413,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             "saturation" -> selected?.let { clip -> snapshot(); updateClip(clip.id) { it.copy(saturation = (value?.toFloatOrNull() ?: (it.saturation + .1f)).coerceIn(0f, 2f)) } }
             "aspect" -> value?.let { ratio ->
                 snapshot()
-                val source = _uiState.value.project.clips.firstOrNull { it.kind == TrackKind.VIDEO }
+                val source = _uiState.value.project.clips.firstOrNull { it.kind == TrackKind.VIDEO || it.kind == TrackKind.PHOTO }
                 val dimensions = source?.let { videoDimensions(Uri.parse(it.uri)) } ?: (0 to 0)
                 val size = if (ratio == "Original" && dimensions.first > 0 && dimensions.second > 0) {
                     CanvasPresets.even(dimensions.first) to CanvasPresets.even(dimensions.second)
@@ -434,6 +434,9 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             }
             "blurIntensity" -> value?.toFloatOrNull()?.let { amount ->
                 snapshot(); updateProject { it.copy(blurIntensity = amount.coerceIn(0f, 40f)) }
+            }
+            "canvasZoom" -> value?.toFloatOrNull()?.let { zoom ->
+                snapshot(); updateProject { it.copy(canvasZoom = zoom.coerceIn(1f, 5f)) }
             }
             "canvasReset" -> {
                 snapshot(); updateProject { it.copy(canvasZoom = 1f, canvasOffsetX = 0f, canvasOffsetY = 0f) }

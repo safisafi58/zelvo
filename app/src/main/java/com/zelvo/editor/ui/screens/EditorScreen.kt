@@ -517,6 +517,9 @@ fun EditorScreen(
                         initialFilter = previewVideoClip?.filterName ?: "None",
                         initialFilterIntensity = previewVideoClip?.filterIntensity ?: 100f,
                         onFilterPreview = { name, intensity -> previewFilterName = name; previewFilterIntensity = intensity },
+                        initialCanvasRatio = state.project.aspectRatio,
+                        initialCanvasFit = state.project.fitMode,
+                        initialCanvasBackground = state.project.backgroundMode,
                         onApply = { action, value ->
                             if (action == "trimDeleteLeft" || action == "trimDeleteRight") {
                                 val leftClip = state.project.clips.firstOrNull { it.id == trimLeftId }
@@ -536,6 +539,14 @@ fun EditorScreen(
                                 trimLeftId = null
                                 trimRightId = null
                                 activeTool = null
+                            } else if (action == "canvasApplyAll") {
+                                val parts = value.orEmpty().split("|")
+                                onAction("aspect", parts.getOrElse(0) { state.project.aspectRatio })
+                                onAction("fitMode", parts.getOrElse(1) { state.project.fitMode })
+                                onAction("backgroundMode", parts.getOrElse(2) { state.project.backgroundMode })
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            } else if (action == "canvasZoom") {
+                                onAction("canvasZoom", value)
                             } else if (action == "canvasSettings") {
                                 val parts = value.orEmpty().split("|")
                                 onAction("aspect", parts.getOrElse(0) { "9:16" })
@@ -872,6 +883,20 @@ private fun ToolOptionItem(
 }
 
 @Composable
+private fun CanvasRatioCard(label: String, selected: Boolean, aspect: Float, onClick: () -> Unit) {
+    val width = if (aspect >= 1f) (64f.coerceAtMost(44f * aspect.coerceAtMost(1.45f))).dp else (44f * aspect).coerceAtLeast(22f).dp
+    val height = if (aspect >= 1f) (44f / aspect.coerceAtLeast(1f)).coerceAtLeast(22f).dp else 44.dp
+    Column(Modifier.width(68.dp).height(76.dp).clip(RoundedCornerShape(9.dp))
+        .background(if (selected) Accent else SurfaceRaised).clickable(onClick = onClick).padding(4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Box(Modifier.width(width).height(height).clip(RoundedCornerShape(3.dp))
+            .border(1.dp, if (selected) Color(0xFF171717) else TextMuted, RoundedCornerShape(3.dp)))
+        Spacer(Modifier.height(3.dp))
+        ZelvoText(label, if (selected) Color(0xFF171717) else TextPrimary, 9, FontWeight.SemiBold)
+    }
+}
+
+@Composable
 private fun ToolPanel(
     title: String,
     textValue: String,
@@ -886,6 +911,9 @@ private fun ToolPanel(
     initialFilter: String,
     initialFilterIntensity: Float,
     onFilterPreview: (String, Float) -> Unit,
+    initialCanvasRatio: String,
+    initialCanvasFit: String,
+    initialCanvasBackground: String,
     onApply: (String, String?) -> Unit
 ) {
     var amount by remember(title) { mutableFloatStateOf(1f) }
@@ -908,9 +936,9 @@ private fun ToolPanel(
             if (index >= 0) filterListState.animateScrollToItem(index)
         }
     }
-    var choice by remember(title) { mutableStateOf(if (title == "Canvas") "9:16" else "Fade") }
-    var canvasFit by remember(title) { mutableStateOf("FIT") }
-    var canvasBackground by remember(title) { mutableStateOf("BLUR") }
+    var choice by remember(title) { mutableStateOf(if (title == "Canvas") initialCanvasRatio else "Fade") }
+    var canvasFit by remember(title) { mutableStateOf(initialCanvasFit) }
+    var canvasBackground by remember(title) { mutableStateOf(initialCanvasBackground) }
     var canvasTab by remember(title) { mutableStateOf("Ratio") }
     var adjustChoice by remember(title) { mutableStateOf("Brightness") }
     LaunchedEffect(title, amount) {
@@ -1028,48 +1056,49 @@ private fun ToolPanel(
                 }
             }
             "Canvas" -> {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
-                    item { ToolOptionItem("crop", "Ratio", canvasTab == "Ratio") { canvasTab = "Ratio" } }
-                    item { ToolOptionItem("video", "Platform", canvasTab == "Platform") { canvasTab = "Platform" } }
-                    item { ToolOptionItem("fit", "Fit", canvasTab == "Fit") { canvasTab = "Fit" } }
-                    item { ToolOptionItem("image", "Background", canvasTab == "Background") { canvasTab = "Background" } }
+                val haptics = LocalHapticFeedback.current
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    RoundIconButton("copy", {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onApply("canvasApplyAll", "$choice|$canvasFit|$canvasBackground")
+                    }, Accent, Modifier.size(30.dp))
+                    Spacer(Modifier.weight(1f))
+                    ZelvoText("Apply to all", TextMuted, 9)
                 }
-                Spacer(Modifier.height(8.dp))
-                when (canvasTab) {
-                    "Ratio" -> {
-                        LazyRow(state = canvasChoiceListState, horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
-                            items(CanvasPresets.all.map { it.ratio } + "Original") { ratio ->
-                                ToolOptionItem("crop", ratio, choice == ratio) { choice = ratio }
-                            }
-                        }
-                        ZelvoText(CanvasPresets.find(choice)?.platform ?: "Keep source dimensions", TextMuted, 9)
-                    }
-                    "Platform" -> {
-                        val platforms = listOf(
-                            "TikTok" to "9:16", "YouTube" to "16:9", "Shorts" to "9:16",
-                            "Reels" to "9:16", "Instagram Post" to "1:1", "Story" to "9:16",
-                            "Facebook" to "16:9", "WhatsApp" to "9:16", "Pinterest" to "2:3"
-                        )
-                        LazyRow(state = platformListState, horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
-                            items(platforms) { item ->
-                                ToolOptionItem("video", item.first, choice == item.second) { choice = item.second }
-                            }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    ZelvoText("Video zoom", TextMuted, 10)
+                    Spacer(Modifier.width(8.dp))
+                    PanelSlider(amount.coerceIn(1f, 5f), 1f, 5f) { amount = it; onApply("canvasZoom", it.toString()) }
+                    ToolOptionItem("fit", "Fit", canvasFit == "FIT") { canvasFit = "FIT"; onApply("fitMode", "FIT") }
+                    ToolOptionItem("crop", "Fill", canvasFit == "FILL") { canvasFit = "FILL"; onApply("fitMode", "FILL") }
+                    RoundIconButton("refresh", { amount = 1f; onApply("canvasReset", null) }, TextMuted, Modifier.size(30.dp))
+                }
+                ZelvoText("Pinch to zoom in.", TextMuted, 9)
+                Spacer(Modifier.height(4.dp))
+                LazyRow(state = canvasChoiceListState, horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(horizontal = 4.dp)) {
+                    item { CanvasRatioCard("Fit", choice == "Fit" || choice == "Original", 1f) { choice = "Fit"; haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); onApply("aspect", "Fit") } }
+                    items(listOf("1:1","4:5","9:16","16:9","9:16","3:4","4:3","2:3","3:2","2.35:1","2:1","1:2")) { ratio ->
+                        val aspect = ratio.split(":").let { if (it.size == 2) it[0].toFloat()/it[1].toFloat() else 2.35f }
+                        CanvasRatioCard(ratio, choice == ratio, aspect) {
+                            choice = ratio
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onApply("aspect", ratio)
                         }
                     }
-                    "Fit" -> LazyRow(state = canvasFitListState, horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
-                        items(listOf("FIT", "FILL", "STRETCH")) { mode ->
-                            ToolOptionItem("crop", mode.lowercase().replaceFirstChar { it.uppercase() }, canvasFit == mode) { canvasFit = mode }
+                }
+                Spacer(Modifier.height(4.dp))
+                LazyRow(state = canvasBackgroundListState, horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(horizontal = 4.dp)) {
+                    items(listOf("BLUR","COLOR","GRADIENT","IMAGE")) { mode ->
+                        ToolOptionItem("image", mode.lowercase().replaceFirstChar { it.uppercase() }, canvasBackground == mode) {
+                            canvasBackground = mode; onApply("backgroundMode", mode)
                         }
                     }
-                    else -> {
-                        LazyRow(state = canvasBackgroundListState, horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
-                            items(listOf("BLUR", "COLOR", "GRADIENT", "IMAGE")) { mode ->
-                                ToolOptionItem("image", mode.lowercase().replaceFirstChar { it.uppercase() }, canvasBackground == mode) { canvasBackground = mode }
-                            }
-                        }
-                        if (canvasBackground == "BLUR") {
-                            ZelvoText("Blur intensity", TextMuted, 9)
-                            PanelSlider(amount.coerceIn(0f, 40f), 0f, 40f) { amount = it }
+                }
+                if (canvasBackground == "COLOR") {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        listOf(0xFF000000,0xFFFFFFFF,0xFF202040,0xFFFF3B5C,0xFF1565C0,0xFF00A884).forEach { color ->
+                            Box(Modifier.size(26.dp).clip(CircleShape).background(Color(color)).border(1.dp, Color.White.copy(alpha=.5f), CircleShape)
+                                .clickable { onApply("backgroundColor", color.toString()) })
                         }
                     }
                 }

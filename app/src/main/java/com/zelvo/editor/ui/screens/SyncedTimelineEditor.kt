@@ -19,7 +19,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.geometry.Offset
 import com.zelvo.editor.data.model.TimelineClip
@@ -29,6 +28,7 @@ import com.zelvo.editor.ui.components.ZelvoIcon
 import com.zelvo.editor.ui.theme.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.snapshotFlow
+import kotlinx.coroutines.flow.collect
 import kotlin.math.roundToInt
 
 @Composable

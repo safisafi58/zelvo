@@ -108,6 +108,7 @@ fun EditorScreen(
     var transitionDuration by remember { mutableFloatStateOf(500f) }
     var transitionOriginalName by remember { mutableStateOf("None") }
     var transitionOriginalDuration by remember { mutableFloatStateOf(500f) }
+    var transitionMaxDuration by remember { mutableFloatStateOf(2000f) }
     var trimLeftId by remember { mutableStateOf<String?>(null) }
     var trimRightId by remember { mutableStateOf<String?>(null) }
     var trimCutPosition by remember { mutableLongStateOf(0L) }
@@ -452,6 +453,7 @@ fun EditorScreen(
                         TransitionPanel(
                             selectedName = transitionName,
                             durationMs = transitionDuration,
+                            maxDurationMs = transitionMaxDuration,
                             onSelect = { name ->
                                 transitionName = name
                                 val from = selectedTransitionFrom
@@ -474,7 +476,15 @@ fun EditorScreen(
                                 if (from != null && to != null) onAction(if (transitionOriginalName == "None") "removeJunctionTransition" else "setJunctionTransition", from + "|" + to + "|" + transitionOriginalName + "|" + transitionOriginalDuration.toLong())
                                 activeTool = null
                             },
-                            onConfirm = { activeTool = null }
+                            onConfirm = {
+                                val from = selectedTransitionFrom
+                                val to = selectedTransitionTo
+                                if (from != null && to != null) {
+                                    onAction(if (transitionName == "None") "removeJunctionTransition" else "setJunctionTransition",
+                                        from + "|" + to + "|" + transitionName + "|" + transitionDuration.toLong())
+                                }
+                                activeTool = null
+                            }
                         )
                     } else {
                     ToolPanel(
@@ -1413,6 +1423,7 @@ private fun shareVideo(context: Context, uri: Uri, target: String) {
 private fun TransitionPanel(
     selectedName: String,
     durationMs: Float,
+    maxDurationMs: Float,
     onSelect: (String) -> Unit,
     onDurationChange: (Float) -> Unit,
     onApplyAll: () -> Unit,
@@ -1477,23 +1488,23 @@ private fun TransitionPanel(
         var sliderWidth by remember { mutableFloatStateOf(1f) }
         Box(
             Modifier.fillMaxWidth().height(30.dp).pointerInput(sliderWidth) {
-                detectTapGestures { onDurationChange((it.x / size.width.coerceAtLeast(1) * 1900f + 100f).coerceIn(100f, 2000f)) }
+                detectTapGestures { onDurationChange((it.x / size.width.coerceAtLeast(1) * (maxDurationMs - 100f) + 100f).coerceIn(100f, maxDurationMs)) }
             }.pointerInput(sliderWidth) {
                 detectDragGestures { change, _ ->
                     change.consume()
-                    onDurationChange((change.position.x / size.width.coerceAtLeast(1) * 1900f + 100f).coerceIn(100f, 2000f))
+                    onDurationChange((change.position.x / size.width.coerceAtLeast(1) * (maxDurationMs - 100f) + 100f).coerceIn(100f, maxDurationMs))
                 }
             },
             contentAlignment = Alignment.CenterStart
         ) {
             Box(Modifier.fillMaxWidth().height(5.dp).clip(CircleShape).background(SurfaceRaised))
-            Box(Modifier.fillMaxWidth(((durationMs - 100f) / 1900f).coerceIn(0f, 1f)).height(5.dp).clip(CircleShape).background(Accent))
-            Box(Modifier.offset(x = ((durationMs - 100f) / 1900f).coerceIn(0f, 1f) * 270.dp).size(14.dp).background(Accent, CircleShape).border(2.dp, Color.White, CircleShape))
+            Box(Modifier.fillMaxWidth(((durationMs - 100f) / (maxDurationMs - 100f).coerceAtLeast(1f)).coerceIn(0f, 1f)).height(5.dp).clip(CircleShape).background(Accent))
+            Box(Modifier.offset(x = ((durationMs - 100f) / (maxDurationMs - 100f).coerceAtLeast(1f)).coerceIn(0f, 1f) * 270.dp).size(14.dp).background(Accent, CircleShape).border(2.dp, Color.White, CircleShape))
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             ZelvoText("0.1s", TextMuted, 9, FontWeight.Normal)
             Spacer(Modifier.weight(1f))
-            ZelvoText("2.0s", TextMuted, 9, FontWeight.Normal)
+            ZelvoText(String.format("%.1fs", maxDurationMs / 1000f), TextMuted, 9, FontWeight.Normal)
             Spacer(Modifier.width(10.dp))
             Box(Modifier.clip(RoundedCornerShape(8.dp)).background(SurfaceRaised).clickable(onClick = onApplyAll).padding(horizontal = 12.dp, vertical = 8.dp)) {
                 ZelvoText("Apply to all", Accent, 10, FontWeight.Bold)

@@ -273,7 +273,7 @@ fun EditorScreen(
                     horizontalArrangement = Arrangement.spacedBy(1.dp)
                 ) {
                     tools.forEach { tool ->
-                        IconLabel(tool.icon, tool.title, false) {
+                        IconLabel(tool.icon, tool.title, selected = activeTool == tool.title) {
                             if (tool.title == "Music") onImportAudio()
                             else if (tool.title == "Voice-over") {
                                 if (recording) {

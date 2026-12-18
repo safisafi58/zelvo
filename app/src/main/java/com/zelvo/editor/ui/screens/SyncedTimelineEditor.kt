@@ -315,7 +315,8 @@ private object TimelineThumbCache {
             var bytes = files.sumOf { it.length() }
             for (old in files) {
                 if (bytes <= MAX_DISK_BYTES) break
-                if (old != target && old.delete()) bytes -= old.length()
+                val oldSize = old.length()
+                if (old != target && old.delete()) bytes -= oldSize
             }
         }
     }

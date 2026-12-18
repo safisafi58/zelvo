@@ -202,6 +202,10 @@ private fun TimelineLaneRow(label: String, items: List<TimelineClip>, selectedId
                 } else if (clip.text.isNotBlank()) {
                     ZelvoText(clip.text, Color.White, 7, FontWeight.Medium, Modifier.align(Alignment.CenterStart).padding(horizontal = 4.dp))
                 }
+                if (selected) {
+                    TrimGestureHandle(Modifier.align(Alignment.CenterStart), clip, true, pixelsPerSecond, onTrim, onSeek)
+                    TrimGestureHandle(Modifier.align(Alignment.CenterEnd), clip, false, pixelsPerSecond, onTrim, onSeek)
+                }
             }
         }
     }
@@ -213,6 +217,52 @@ private object TimelineThumbCache {
     }
     fun get(key: String): Bitmap? = cache.get(key)
     fun put(key: String, value: Bitmap) { cache.put(key, value) }
+}
+
+
+@Composable
+private fun TrimGestureHandle(
+    modifier: Modifier,
+    clip: TimelineClip,
+    isLeft: Boolean,
+    pixelsPerSecond: Float,
+    onTrim: (String, Boolean, Long, Int) -> Unit,
+    onSeek: (Long, Boolean) -> Unit
+) {
+    Box(
+        modifier.width(44.dp).fillMaxHeight()
+            .pointerInput(clip.id, isLeft, pixelsPerSecond) {
+                var totalDeltaMs = 0L
+                detectDragGestures(
+                    onDragStart = {
+                        totalDeltaMs = 0L
+                        onTrim(clip.id, isLeft, 0L, 0)
+                        onSeek(if (isLeft) clip.startMs else clip.endOnTimelineMs, false)
+                    },
+                    onDragEnd = {
+                        onTrim(clip.id, isLeft, 0L, 2)
+                        onSeek((if (isLeft) clip.startMs else clip.endOnTimelineMs) + totalDeltaMs, true)
+                    },
+                    onDragCancel = { onTrim(clip.id, isLeft, 0L, 2) },
+                    onDrag = { change, amount ->
+                        change.consume()
+                        val deltaMs = (amount.x / (pixelsPerSecond / 1000f)).toLong()
+                        if (deltaMs != 0L) {
+                            totalDeltaMs += deltaMs
+                            onTrim(clip.id, isLeft, deltaMs, 1)
+                            onSeek(((if (isLeft) clip.startMs else clip.endOnTimelineMs) + totalDeltaMs).coerceAtLeast(0L), false)
+                        }
+                    }
+                )
+            },
+        contentAlignment = if (isLeft) Alignment.CenterStart else Alignment.CenterEnd
+    ) {
+        Box(
+            Modifier.padding(horizontal = 3.dp).width(4.dp).fillMaxHeight(.88f)
+                .background(Color.White, RoundedCornerShape(4.dp))
+                .border(1.dp, Accent, RoundedCornerShape(4.dp))
+        )
+    }
 }
 
 @Composable

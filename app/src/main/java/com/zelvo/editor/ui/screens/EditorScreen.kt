@@ -200,7 +200,9 @@ fun EditorScreen(
                 selectedId = state.selectedClipId,
                 playhead = currentPosition,
                 onSelect = { onAction("select", it) },
-                onAdd = onImportMedia
+                onAdd = onImportMedia,
+                onTrimStart = { onAction("trimStart", null) },
+                onTrimEnd = { onAction("trimEnd", null) }
             )
             Spacer(Modifier.weight(1f))
             AnimatedVisibility(
@@ -356,7 +358,9 @@ private fun TimelineEditor(
     selectedId: String?,
     playhead: Long,
     onSelect: (String) -> Unit,
-    onAdd: () -> Unit
+    onAdd: () -> Unit,
+    onTrimStart: () -> Unit,
+    onTrimEnd: () -> Unit
 ) {
     val scroll = rememberScrollState()
     val context = LocalContext.current
@@ -390,13 +394,35 @@ private fun TimelineEditor(
                             .clickable { onSelect(clip.id) }
                     ) {
                         Row(Modifier.fillMaxSize()) {
-                            repeat((width.value / 48).toInt().coerceIn(2,5)) {
-                                ClipThumbnail(clip.uri, Modifier.weight(1f).fillMaxHeight(), context)
+                            val frameCount = (width.value / 48).toInt().coerceIn(2, 5)
+                            repeat(frameCount) { frameIndex ->
+                                val frameTimeUs = (clip.trimStartMs + clip.durationMs * frameIndex / frameCount) * 1000L
+                                ClipThumbnail(clip.uri, frameTimeUs, Modifier.weight(1f).fillMaxHeight(), context)
                             }
                         }
                         if (selected) {
-                            Box(Modifier.align(Alignment.CenterStart).width(5.dp).fillMaxHeight().background(Accent, RoundedCornerShape(3.dp)))
-                            Box(Modifier.align(Alignment.CenterEnd).width(5.dp).fillMaxHeight().background(Accent, RoundedCornerShape(3.dp)))
+                            var leftDrag by remember(clip.id) { mutableFloatStateOf(0f) }
+                            var rightDrag by remember(clip.id) { mutableFloatStateOf(0f) }
+                            Box(
+                                Modifier.align(Alignment.CenterStart).width(9.dp).fillMaxHeight()
+                                    .background(Accent, RoundedCornerShape(3.dp))
+                                    .pointerInput(clip.id) {
+                                        detectDragGestures(onDragEnd = {
+                                            repeat((kotlin.math.abs(leftDrag) / 8f).toInt().coerceIn(1, 20)) { onTrimStart() }
+                                            leftDrag = 0f
+                                        }) { change, drag -> change.consume(); leftDrag += drag.x }
+                                    }
+                            )
+                            Box(
+                                Modifier.align(Alignment.CenterEnd).width(9.dp).fillMaxHeight()
+                                    .background(Accent, RoundedCornerShape(3.dp))
+                                    .pointerInput(clip.id) {
+                                        detectDragGestures(onDragEnd = {
+                                            repeat((kotlin.math.abs(rightDrag) / 8f).toInt().coerceIn(1, 20)) { onTrimEnd() }
+                                            rightDrag = 0f
+                                        }) { change, drag -> change.consume(); rightDrag += drag.x }
+                                    }
+                            )
                         }
                         ZelvoText(if (clip.kind == TrackKind.PHOTO) "PHOTO" else "VIDEO", Color.White, 7, FontWeight.Bold,
                             Modifier.align(Alignment.BottomStart).padding(4.dp))
@@ -418,12 +444,12 @@ private fun TimelineEditor(
 }
 
 @Composable
-private fun ClipThumbnail(uri: String, modifier: Modifier, context: Context) {
+private fun ClipThumbnail(uri: String, timeUs: Long, modifier: Modifier, context: Context) {
     val bitmap = remember(uri) {
         runCatching {
             val retriever = MediaMetadataRetriever()
             retriever.setDataSource(context, Uri.parse(uri))
-            val frame = retriever.getFrameAtTime(700_000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+            val frame = retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
             retriever.release()
             frame
         }.getOrNull()

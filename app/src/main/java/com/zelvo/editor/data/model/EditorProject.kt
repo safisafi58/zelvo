@@ -5,6 +5,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
+const val MIN_CLIP_DURATION_MS = 200L
+
 enum class TrackKind { VIDEO, PHOTO, AUDIO, VOICE_OVER, TEXT, STICKER }
 enum class CanvasFitMode { FIT, FILL, STRETCH }
 enum class CanvasBackgroundMode { BLUR, COLOR, GRADIENT, IMAGE }

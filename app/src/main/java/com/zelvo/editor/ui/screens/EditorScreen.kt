@@ -355,7 +355,7 @@ private fun EditorTopBar(ratio: String, onBack: () -> Unit, onExport: () -> Unit
                 .clickable(onClick = onExport).padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            ZelvoIcon("export", tint = Color(0xFF15170C), modifier = Modifier.size(16.dp))
+            ZelvoIcon("export", tint = Color(0xFF15170C), modifier = Modifier.size(24.dp))
             Spacer(Modifier.width(6.dp))
             ZelvoText("Export", Color(0xFF15170C), 12, FontWeight.Bold)
         }
@@ -412,7 +412,7 @@ private fun PreviewStage(
                     scaleX = zoom; scaleY = zoom; translationX = panX * canvasWidthPx / 2f; translationY = -panY * canvasHeightPx / 2f
                 }) { playerView() }
                 else Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    ZelvoIcon("video", Modifier.size(32.dp), TextMuted)
+                    ZelvoIcon("video", Modifier.size(24.dp), TextMuted)
                     Spacer(Modifier.height(8.dp)); ZelvoText("Preview", TextMuted, 12)
                 }
             }
@@ -442,7 +442,7 @@ private fun PlaybackControls(
         ZelvoText(formatTime(current), TextPrimary, 10, FontWeight.SemiBold)
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
             Box(Modifier.size(42.dp).background(Accent, CircleShape).clickable(onClick = onPlay), contentAlignment = Alignment.Center) {
-                ZelvoIcon(if (playing) "pause" else "play", tint = Color(0xFF15170C), modifier = Modifier.size(20.dp))
+                ZelvoIcon(if (playing) "pause" else "play", tint = Color(0xFF15170C), modifier = Modifier.size(24.dp))
             }
         }
         RoundIconButton("undo", onUndo, if (canUndo) TextPrimary else TextMuted)
@@ -660,7 +660,7 @@ private fun ToolPanel(
                                     .padding(7.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                ZelvoIcon("crop", tint = if (choice == ratio) Accent else TextMuted, modifier = Modifier.size(17.dp))
+                                ZelvoIcon("crop", tint = if (choice == ratio) Accent else TextMuted, modifier = Modifier.size(24.dp))
                                 ZelvoText(ratio, if (choice == ratio) Accent else TextPrimary, 9, FontWeight.Bold)
                                 val preset = CanvasPresets.find(ratio)
                                 ZelvoText(if (preset == null) "Source" else "${preset.width}×${preset.height}", TextMuted, 6)

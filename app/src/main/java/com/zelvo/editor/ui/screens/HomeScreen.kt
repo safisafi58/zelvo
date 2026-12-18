@@ -69,7 +69,7 @@ fun HomeScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                ZelvoIcon("film", Modifier.size(34.dp), TextMuted)
+                ZelvoIcon("film", Modifier.size(24.dp), TextMuted)
                 Spacer(Modifier.height(12.dp))
                 ZelvoText("No projects yet", TextPrimary, 16, FontWeight.SemiBold)
                 Spacer(Modifier.height(5.dp))
@@ -168,7 +168,7 @@ private fun ProjectThumbnail(uri: String?, modifier: Modifier) {
         }
     }
     if (bitmap != null) Image(bitmap!!.asImageBitmap(), null, modifier, contentScale = ContentScale.Crop)
-    else Box(modifier, contentAlignment = Alignment.Center) { ZelvoIcon("video", Modifier.size(30.dp), TextMuted) }
+    else Box(modifier, contentAlignment = Alignment.Center) { ZelvoIcon("video", Modifier.size(24.dp), TextMuted) }
 }
 
 private fun formatDuration(ms: Long): String {
@@ -184,7 +184,7 @@ private fun HomeCreateCard(title: String, icon: String, modifier: Modifier, onCl
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         Box(Modifier.size(38.dp).background(AccentSoft, RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) {
-            ZelvoIcon(icon, tint = Accent, modifier = Modifier.size(21.dp))
+            ZelvoIcon(icon, tint = Accent, modifier = Modifier.size(24.dp))
         }
         ZelvoText(title, TextPrimary, 14, FontWeight.SemiBold)
     }

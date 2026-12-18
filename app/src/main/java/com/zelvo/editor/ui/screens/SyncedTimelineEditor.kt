@@ -98,7 +98,7 @@ fun SyncedTimelineEditor(
             }
             Box(Modifier.align(Alignment.Center).width(2.dp).fillMaxHeight().background(Color.White))
             Box(Modifier.align(Alignment.BottomEnd).padding(5.dp).size(28.dp).clip(RoundedCornerShape(20.dp)).background(SurfaceRaised).clickable(onClick = onAdd), contentAlignment = Alignment.Center) {
-                ZelvoIcon("plus", tint = Accent, modifier = Modifier.size(16.dp))
+                ZelvoIcon("plus", tint = Accent, modifier = Modifier.size(24.dp))
             }
         }
     }

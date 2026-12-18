@@ -94,6 +94,7 @@ fun EditorScreen(
     var playing by remember { mutableStateOf(false) }
     var currentPosition by remember { mutableLongStateOf(state.project.playheadMs) }
     val timelineState = remember { TimelineState() }
+    val toolbarListState = rememberLazyListState()
     var timelineWasPlaying by remember { mutableStateOf(false) }
     var activeTool by remember { mutableStateOf<String?>(null) }
     var trimLeftId by remember { mutableStateOf<String?>(null) }
@@ -137,6 +138,11 @@ fun EditorScreen(
         EditorTool("Crop","crop"), EditorTool("Flip","flip"), EditorTool("Reverse","reverse"),
         EditorTool("Duplicate","duplicate"), EditorTool("Delete","delete"), EditorTool("Voice-over","mic")
     )
+
+    LaunchedEffect(activeTool) {
+        val selectedIndex = tools.indexOfFirst { it.title == activeTool }
+        if (selectedIndex >= 0) toolbarListState.animateScrollToItem(selectedIndex)
+    }
 
     val playableUris = remember(state.project.clips) {
         state.project.clips.filter { it.kind == TrackKind.VIDEO || it.kind == TrackKind.PHOTO }
@@ -330,8 +336,9 @@ fun EditorScreen(
                 enter = slideInVertically { it } + fadeIn(),
                 exit = slideOutVertically { it } + fadeOut()
             ) {
-                Row(
-                    Modifier.fillMaxWidth().background(Surface).padding(vertical = 5.dp),
+                LazyRow(
+                    state = toolbarListState,
+                    modifier = Modifier.fillMaxWidth().background(Surface).padding(vertical = 5.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     contentPadding = PaddingValues(horizontal = 12.dp)
                 ) {
@@ -767,6 +774,11 @@ private fun ToolPanel(
     var filterCategory by remember(title) { mutableStateOf(FilterPresets.find(initialFilter)?.category ?: "Popular") }
     val filterItems = remember(filterCategory) { listOf(VideoFilterPreset("None", "Popular")) + FilterPresets.forCategory(filterCategory) }
     val filterListState = rememberLazyListState()
+    val filterCategoryListState = rememberLazyListState()
+    val speedListState = rememberLazyListState()
+    val canvasChoiceListState = rememberLazyListState()
+    val adjustChoiceListState = rememberLazyListState()
+    val choiceListState = rememberLazyListState()
     LaunchedEffect(title, selectedFilter, filterCategory) {
         if (title == "Filter") {
             val index = filterItems.indexOfFirst { it.name == selectedFilter }
@@ -777,6 +789,36 @@ private fun ToolPanel(
     var canvasFit by remember(title) { mutableStateOf("FIT") }
     var canvasBackground by remember(title) { mutableStateOf("BLUR") }
     var adjustChoice by remember(title) { mutableStateOf("Brightness") }
+    LaunchedEffect(title, amount) {
+        if (title == "Speed") {
+            val speeds = listOf(.25f, .5f, 1f, 1.5f, 2f, 3f, 4f)
+            val index = speeds.indexOf(amount)
+            if (index >= 0) speedListState.animateScrollToItem(index)
+        }
+    }
+    LaunchedEffect(title, choice) {
+        if (title == "Canvas") {
+            val ratios = CanvasPresets.all.map { it.ratio } + "Original"
+            val index = ratios.indexOf(choice)
+            if (index >= 0) canvasChoiceListState.animateScrollToItem(index)
+        } else if (title == "Transition" || title == "Sticker") {
+            val options = if (title == "Transition") listOf("Fade", "Slide", "Zoom") else listOf("⭐", "❤️", "🔥", "✨", "😂")
+            val index = options.indexOf(choice)
+            if (index >= 0) choiceListState.animateScrollToItem(index)
+        }
+    }
+    LaunchedEffect(title, adjustChoice) {
+        if (title == "Adjust") {
+            val index = listOf("Brightness", "Contrast", "Saturation").indexOf(adjustChoice)
+            if (index >= 0) adjustChoiceListState.animateScrollToItem(index)
+        }
+    }
+    LaunchedEffect(title, filterCategory) {
+        if (title == "Filter") {
+            val index = FilterPresets.categories.indexOf(filterCategory)
+            if (index >= 0) filterCategoryListState.animateScrollToItem(index)
+        }
+    }
     val action = when (title) {
         "Trim" -> "trimStart"
         "Speed" -> "speed"
@@ -823,7 +865,7 @@ private fun ToolPanel(
             }
             "Speed" -> {
                 ZelvoText("${String.format("%.2f", amount.coerceIn(.25f,4f))}×", Accent, 16, FontWeight.Bold)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
+                LazyRow(state = speedListState, horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
                     items(listOf(.25f, .5f, 1f, 1.5f, 2f, 3f, 4f)) { speed ->
                         ToolOptionItem("speed", "${speed}×", amount == speed) { amount = speed }
                     }
@@ -840,13 +882,13 @@ private fun ToolPanel(
             }
             "Canvas" -> {
                 var tab by remember { mutableStateOf("Ratio") }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ToolChip("Ratio", tab == "Ratio") { tab = "Ratio" }
-                    ToolChip("Platform", tab == "Platform") { tab = "Platform" }
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
+                    item { ToolOptionItem("crop", "Ratio", tab == "Ratio") { tab = "Ratio" } }
+                    item { ToolOptionItem("video", "Platform", tab == "Platform") { tab = "Platform" } }
                 }
                 Spacer(Modifier.height(9.dp))
                 if (tab == "Ratio") {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
+                    LazyRow(state = canvasChoiceListState, horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
                         items(CanvasPresets.all.map { it.ratio } + "Original") { ratio ->
                             ToolOptionItem("crop", ratio, choice == ratio) { choice = ratio }
                         }
@@ -893,7 +935,7 @@ private fun ToolPanel(
                 )
             }
             "Filter" -> {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
+                LazyRow(state = filterCategoryListState, horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
                     items(FilterPresets.categories) { category ->
                         ToolOptionItem("filter", category, filterCategory == category) { filterCategory = category }
                     }
@@ -950,7 +992,7 @@ private fun ToolPanel(
                 }
             }
             "Adjust" -> {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
+                LazyRow(state = adjustChoiceListState, horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
                     items(listOf("Brightness", "Contrast", "Saturation")) { option ->
                         ToolOptionItem("adjust", option, adjustChoice == option) { adjustChoice = option }
                     }
@@ -958,12 +1000,12 @@ private fun ToolPanel(
                 ZelvoText(adjustChoice, TextMuted, 10)
                 PanelSlider(amount, 0f, 2f) { amount = it }
             }
-            "Transition" -> LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
+            "Transition" -> LazyRow(state = choiceListState, horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
                 items(listOf("Fade", "Slide", "Zoom")) { option ->
                     ToolOptionItem("transition", option, choice == option) { choice = option }
                 }
             }
-            "Sticker" -> LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
+            "Sticker" -> LazyRow(state = choiceListState, horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
                 items(listOf("⭐", "❤️", "🔥", "✨", "😂")) { option ->
                     ToolOptionItem("sticker", option, choice == option) { choice = option }
                 }
@@ -990,6 +1032,7 @@ private fun ToolPanel(
                     else -> null
                 }
                 val mapped = when(title) {
+                    "Trim" -> "trimKeepBoth"
                     "Canvas" -> "canvasSettings"
                     "Adjust" -> adjustChoice.lowercase()
                     "Sticker" -> "sticker"

@@ -5,6 +5,7 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import com.zelvo.editor.data.model.EditorProject
+import com.zelvo.editor.data.model.ClipTransition
 import com.zelvo.editor.data.model.CanvasPresets
 import com.zelvo.editor.data.model.TimelineClip
 import com.zelvo.editor.data.model.TrackKind
@@ -150,7 +151,13 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun updateProject(transform: (EditorProject) -> EditorProject) {
-        _uiState.value = _uiState.value.copy(project = transform(_uiState.value.project))
+        val updated = transform(_uiState.value.project)
+        val main = updated.clips.filter { it.kind == TrackKind.VIDEO || it.kind == TrackKind.PHOTO }.sortedBy { it.startMs }
+        val validPairs = main.zipWithNext().filter { (a, b) -> kotlin.math.abs(a.endOnTimelineMs - b.startMs) <= 50L }
+            .map { it.first.id to it.second.id }.toSet()
+        _uiState.value = _uiState.value.copy(project = updated.copy(
+            transitions = updated.transitions.filter { (it.fromClipId to it.toClipId) in validPairs }
+        ))
     }
 
     private fun updateClip(id: String, transform: (TimelineClip) -> TimelineClip) {
@@ -160,6 +167,44 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     fun perform(action: String, value: String? = null) {
         if (action == "select") { _uiState.value = _uiState.value.copy(selectedClipId = value); return }
         if (action == "playhead") { _uiState.value = _uiState.value.copy(project = _uiState.value.project.copy(playheadMs = value?.toLongOrNull() ?: 0L)); return }
+        if (action == "setJunctionTransition" || action == "removeJunctionTransition") {
+            val parts = value.orEmpty().split("|")
+            if (parts.size >= 2) {
+                val fromId = parts[0]
+                val toId = parts[1]
+                val current = _uiState.value.project
+                val left = current.clips.firstOrNull { it.id == fromId } ?: return
+                val right = current.clips.firstOrNull { it.id == toId } ?: return
+                val maxDuration = minOf(2000L, minOf(left.durationMs, right.durationMs) / 2L)
+                val name = if (action == "removeJunctionTransition") "None" else parts.getOrNull(2) ?: "None"
+                val duration = (parts.getOrNull(3)?.toLongOrNull() ?: 500L).coerceIn(100L, maxDuration.coerceAtLeast(100L))
+                snapshot()
+                updateProject { project ->
+                    val without = project.transitions.filterNot { it.fromClipId == fromId && it.toClipId == toId }
+                    project.copy(transitions = if (name == "None") without else without + ClipTransition(fromId, toId, name, duration))
+                }
+                publishHistory()
+            }
+            return
+        }
+        if (action == "applyAllTransitions") {
+            val parts = value.orEmpty().split("|")
+            val name = parts.getOrNull(0) ?: "None"
+            val requestedDuration = parts.getOrNull(1)?.toLongOrNull() ?: 500L
+            val current = _uiState.value.project
+            val main = current.clips.filter { it.kind == TrackKind.VIDEO || it.kind == TrackKind.PHOTO }.sortedBy { it.startMs }
+            val pairs = main.zipWithNext().filter { (a, b) -> kotlin.math.abs(a.endOnTimelineMs - b.startMs) <= 50L }
+            snapshot()
+            updateProject { project ->
+                val kept = project.transitions.filterNot { old -> pairs.any { it.first.id == old.fromClipId && it.second.id == old.toClipId } }
+                val added = if (name == "None") emptyList() else pairs.map { (a, b) ->
+                    ClipTransition(a.id, b.id, name, requestedDuration.coerceIn(100L, minOf(2000L, minOf(a.durationMs, b.durationMs) / 2L).coerceAtLeast(100L)))
+                }
+                project.copy(transitions = kept + added)
+            }
+            publishHistory()
+            return
+        }
         if (action == "moveClip") {
             val parts = value.orEmpty().split("|")
             if (parts.size == 2) moveClip(parts[0], parts[1].toLongOrNull() ?: return)

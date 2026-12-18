@@ -6,6 +6,9 @@ import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.util.LruCache
+import java.io.File
+import java.io.FileOutputStream
+import java.security.MessageDigest
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -286,11 +289,36 @@ private fun TimelineLaneRow(label: String, items: List<TimelineClip>, selectedId
 }
 
 private object TimelineThumbCache {
+    private const val MAX_DISK_BYTES = 64L * 1024L * 1024L
     private val cache = object : LruCache<String, Bitmap>(8 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
     }
     fun get(key: String): Bitmap? = cache.get(key)
     fun put(key: String, value: Bitmap) { cache.put(key, value) }
+
+    private fun file(context: Context, key: String): File {
+        val digest = MessageDigest.getInstance("SHA-256").digest(key.toByteArray())
+            .joinToString("") { "%02x".format(it) }
+        return File(File(context.cacheDir, "timeline_thumbnails"), "$digest.jpg")
+    }
+
+    fun getDisk(context: Context, key: String): Bitmap? =
+        runCatching { file(context, key).takeIf { it.isFile }?.let { BitmapFactory.decodeFile(it.absolutePath) } }.getOrNull()
+
+    fun putDisk(context: Context, key: String, bitmap: Bitmap) {
+        runCatching {
+            val target = file(context, key)
+            target.parentFile?.mkdirs()
+            FileOutputStream(target).use { bitmap.compress(Bitmap.CompressFormat.JPEG, 82, it) }
+            val directory = target.parentFile ?: return
+            val files = directory.listFiles()?.sortedBy { it.lastModified() }.orEmpty()
+            var bytes = files.sumOf { it.length() }
+            for (old in files) {
+                if (bytes <= MAX_DISK_BYTES) break
+                if (old != target && old.delete()) bytes -= old.length()
+            }
+        }
+    }
 }
 
 
@@ -370,7 +398,7 @@ private fun TimelineVideoThumbnail(uri: String, timeUs: Long, isPhoto: Boolean, 
     val bitmap by produceState<Bitmap?>(null, uri, timeUs, isPhoto) {
         value = withContext(Dispatchers.IO) {
             val key = "$uri|$timeUs|$isPhoto"
-            TimelineThumbCache.get(key) ?: runCatching {
+            TimelineThumbCache.get(key) ?: TimelineThumbCache.getDisk(context, key)?.also { TimelineThumbCache.put(key, it) } ?: runCatching {
                 val decoded = if (isPhoto) {
                     context.contentResolver.openInputStream(Uri.parse(uri))?.use { BitmapFactory.decodeStream(it) }
                 } else {
@@ -386,6 +414,7 @@ private fun TimelineVideoThumbnail(uri: String, timeUs: Long, isPhoto: Boolean, 
                     val small = Bitmap.createScaledBitmap(source, width, height, true)
                     if (small !== source) source.recycle()
                     TimelineThumbCache.put(key, small)
+                    TimelineThumbCache.putDisk(context, key, small)
                     small
                 }
             }.getOrNull()

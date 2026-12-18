@@ -114,6 +114,18 @@ fun EditorScreen(
     DisposableEffect(player, state.project.clips) {
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_ENDED) {
+                    playing = false
+                    currentPosition = 0L
+                    timelineState.positionMs = 0L
+                    onAction("playhead", "0")
+                }
+            }
+            override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
+                val items = state.project.clips.filter { it.kind == TrackKind.VIDEO || it.kind == TrackKind.PHOTO }.sortedBy { it.startMs }
+                items.getOrNull(player.currentMediaItemIndex)?.let { player.setPlaybackSpeed(it.speed.coerceIn(.25f, 4f)) }
+            }
         }
         player.addListener(listener)
         onDispose {

@@ -307,11 +307,6 @@ private fun TrimGestureHandle(
     }
 }
 
-private fun TimelineVideoThumbnail
-        )
-    }
-}
-
 @Composable
 private fun TimelineVideoThumbnail(uri: String, timeUs: Long, isPhoto: Boolean, modifier: Modifier, context: Context) {
     val bitmap by produceState<Bitmap?>(null, uri, timeUs, isPhoto) {

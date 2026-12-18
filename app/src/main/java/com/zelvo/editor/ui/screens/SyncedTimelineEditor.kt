@@ -69,6 +69,9 @@ fun SyncedTimelineEditor(
     val contentWidthPx = (duration * scale).roundToInt().coerceAtLeast(viewportPx)
     val contentWidth = with(density) { contentWidthPx.toDp() }
 
+    LaunchedEffect(playheadMs) {
+        if (!timelineState.isUserSeeking) timelineState.positionMs = playheadMs
+    }
     LaunchedEffect(playheadMs, isPlaying, viewportPx, contentWidthPx) {
         if (isPlaying && !dragging) scroll.scrollTo((playheadMs * scale).roundToInt().coerceIn(0, scroll.maxValue))
     }

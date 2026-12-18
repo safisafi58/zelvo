@@ -1459,7 +1459,7 @@ private fun TransitionPanel(
                     ) {
                         ZelvoText(if (name == "None") "∅" else name.take(1).uppercase(), if (active) Accent else Color.White, 23, FontWeight.Bold)
                     }
-                    ZelvoText(name, if (active) Accent else TextPrimary, 9, FontWeight.Medium, Modifier.padding(top = 4.dp), maxLines = 2)
+                    ZelvoText(name, if (active) Accent else TextPrimary, 9, FontWeight.Medium, Modifier.padding(top = 4.dp))
                 }
             }
         }

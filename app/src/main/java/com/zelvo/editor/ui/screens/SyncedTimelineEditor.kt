@@ -60,7 +60,8 @@ fun SyncedTimelineEditor(
     timelineState: TimelineState, isPlaying: Boolean,
     onSelect: (String) -> Unit, onAdd: () -> Unit,
     onSeek: (Long, Boolean) -> Unit, onDragStart: () -> Unit, onDragEnd: () -> Unit,
-    onTrim: (String, Boolean, Long, Int) -> Unit
+    onTrim: (String, Boolean, Long, Int) -> Unit,
+    onMove: (String, Long) -> Unit
 ) {
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
@@ -136,10 +137,10 @@ fun SyncedTimelineEditor(
                 Spacer(Modifier.width(with(density) { (viewportPx / 2f).toDp() }))
                 Column(Modifier.width(contentWidth)) {
                     TimelineRulerCanvas(duration, timelineState.pixelsPerSecond, Modifier.fillMaxWidth().height(30.dp))
-                    TimelineLaneRow("VIDEO", video, selectedId, Accent, timelineState.pixelsPerSecond, 48.dp, onSelect, onTrim, onSeek)
-                    TimelineLaneRow("TEXT", texts, selectedId, TrackText, timelineState.pixelsPerSecond, 22.dp, onSelect, onTrim, onSeek)
+                    TimelineLaneRow("VIDEO", video, selectedId, Accent, timelineState.pixelsPerSecond, 48.dp, onSelect, onTrim, onSeek, onMove)
+                    TimelineLaneRow("TEXT", texts, selectedId, TrackText, timelineState.pixelsPerSecond, 22.dp, onSelect, onTrim, onSeek, onMove)
                     TimelineLaneRow("STICKERS", stickers, selectedId, TrackSticker, timelineState.pixelsPerSecond, 22.dp, onSelect, onTrim, onSeek)
-                    TimelineLaneRow("MUSIC", audio, selectedId, TrackMusic, timelineState.pixelsPerSecond, 25.dp, onSelect, onTrim, onSeek)
+                    TimelineLaneRow("MUSIC", audio, selectedId, TrackMusic, timelineState.pixelsPerSecond, 25.dp, onSelect, onTrim, onSeek, onMove)
                     TimelineLaneRow("VOICE-OVER", voice, selectedId, TrackVoice, timelineState.pixelsPerSecond, 25.dp, onSelect, onTrim, onSeek)
                 }
                 Spacer(Modifier.width(with(density) { (viewportPx / 2f).toDp() }))
@@ -207,7 +208,7 @@ private fun TimelineRulerCanvas(durationMs: Long, pixelsPerSecond: Float, modifi
 }
 
 @Composable
-private fun TimelineLaneRow(label: String, items: List<TimelineClip>, selectedId: String?, tint: Color, pixelsPerSecond: Float, height: androidx.compose.ui.unit.Dp, onSelect: (String) -> Unit, onTrim: (String, Boolean, Long, Int) -> Unit, onSeek: (Long, Boolean) -> Unit) {
+private fun TimelineLaneRow(label: String, items: List<TimelineClip>, selectedId: String?, tint: Color, pixelsPerSecond: Float, height: androidx.compose.ui.unit.Dp, onSelect: (String) -> Unit, onTrim: (String, Boolean, Long, Int) -> Unit, onSeek: (Long, Boolean) -> Unit, onMove: (String, Long) -> Unit) {
     val density = LocalDensity.current
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
@@ -245,7 +246,7 @@ private fun TimelineLaneRow(label: String, items: List<TimelineClip>, selectedId
                 } else if (clip.text.isNotBlank()) {
                     ZelvoText(clip.text, Color.White, 7, FontWeight.Medium, Modifier.align(Alignment.CenterStart).padding(horizontal = 4.dp))
                 }
-                if (selected) {
+                if (selected && (clip.kind == TrackKind.VIDEO || clip.kind == TrackKind.PHOTO)) {
                     TrimGestureHandle(Modifier.align(Alignment.CenterStart), clip, true, pixelsPerSecond, onTrim, onSeek)
                     TrimGestureHandle(Modifier.align(Alignment.CenterEnd), clip, false, pixelsPerSecond, onTrim, onSeek)
                 }

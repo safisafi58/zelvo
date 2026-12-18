@@ -38,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.geometry.Offset
 import com.zelvo.editor.data.model.TimelineClip
 import com.zelvo.editor.data.model.TrackKind
+import com.zelvo.editor.data.model.MIN_CLIP_DURATION_MS
 import com.zelvo.editor.ui.components.ZelvoText
 import com.zelvo.editor.ui.components.ZelvoIcon
 import com.zelvo.editor.ui.theme.*
@@ -177,6 +178,24 @@ private fun TimelineRulerCanvas(durationMs: Long, pixelsPerSecond: Float, modifi
                 drawContext.canvas.nativeCanvas.drawText(label, x + 4f, size.height - 2f, paint)
             }
         }
+        if (pixelsPerSecond >= 80f) {
+            var tickMs = 100L
+            while (tickMs < durationMs) {
+                val x = tickMs * pixelsPerSecond / 1000f
+                if (x > size.width) break
+                val twoHundred = tickMs % 200L == 0L
+                val onSecond = tickMs % 1000L == 0L
+                if (!onSecond) {
+                    drawLine(
+                        if (twoHundred) Color(0xFFB8B8C0).copy(alpha = .72f) else Color(0xFF77777F).copy(alpha = .55f),
+                        Offset(x, 0f),
+                        Offset(x, size.height * if (twoHundred) .48f else .25f),
+                        if (twoHundred) 1f else .65f
+                    )
+                }
+                tickMs += 100L
+            }
+        }
     }
 }
 
@@ -187,7 +206,7 @@ private fun TimelineLaneRow(label: String, items: List<TimelineClip>, selectedId
     Box(Modifier.fillMaxWidth().height(height).padding(vertical = 1.dp)) {
         items.forEach { clip ->
             val x = with(density) { (clip.startMs * pixelsPerSecond / 1000f).toDp() }
-            val w = with(density) { (clip.durationMs * pixelsPerSecond / 1000f).coerceAtLeast(18f).toDp() }
+            val w = with(density) { (clip.durationMs * pixelsPerSecond / 1000f).coerceAtLeast(24f).toDp() }
             val selected = clip.id == selectedId
             Box(
                 Modifier.offset(x = x).width(w).fillMaxHeight().clip(RoundedCornerShape(4.dp))

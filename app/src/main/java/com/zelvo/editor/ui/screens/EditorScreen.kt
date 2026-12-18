@@ -102,6 +102,12 @@ fun EditorScreen(
     val haptic = LocalHapticFeedback.current
     var timelineWasPlaying by remember { mutableStateOf(false) }
     var activeTool by remember { mutableStateOf<String?>(null) }
+    var selectedTransitionFrom by remember { mutableStateOf<String?>(null) }
+    var selectedTransitionTo by remember { mutableStateOf<String?>(null) }
+    var transitionName by remember { mutableStateOf("None") }
+    var transitionDuration by remember { mutableFloatStateOf(500f) }
+    var transitionOriginalName by remember { mutableStateOf("None") }
+    var transitionOriginalDuration by remember { mutableFloatStateOf(500f) }
     var trimLeftId by remember { mutableStateOf<String?>(null) }
     var trimRightId by remember { mutableStateOf<String?>(null) }
     var trimCutPosition by remember { mutableLongStateOf(0L) }
@@ -359,6 +365,8 @@ fun EditorScreen(
                     val existing = state.project.transitions.firstOrNull { it.fromClipId == fromId && it.toClipId == toId }
                     transitionName = existing?.name ?: "None"
                     transitionDuration = existing?.durationMs?.toFloat() ?: 500f
+                    transitionOriginalName = existing?.name ?: "None"
+                    transitionOriginalDuration = existing?.durationMs?.toFloat() ?: 500f
                     activeTool = "Transition"
                 }
             )
@@ -437,6 +445,32 @@ fun EditorScreen(
                 exit = slideOutVertically { it } + fadeOut()
             ) {
                 activeTool?.let { toolName ->
+                    if (toolName == "Transition") {
+                        TransitionPanel(
+                            selectedName = transitionName,
+                            durationMs = transitionDuration,
+                            onSelect = { name ->
+                                transitionName = name
+                                val from = selectedTransitionFrom
+                                val to = selectedTransitionTo
+                                if (from != null && to != null) onAction(if (name == "None") "removeJunctionTransition" else "setJunctionTransition", from + "|" + to + "|" + name + "|" + transitionDuration.toLong())
+                            },
+                            onDurationChange = { duration ->
+                                transitionDuration = duration
+                                val from = selectedTransitionFrom
+                                val to = selectedTransitionTo
+                                if (from != null && to != null && transitionName != "None") onAction("setJunctionTransition", from + "|" + to + "|" + transitionName + "|" + duration.toLong())
+                            },
+                            onApplyAll = { if (transitionName != "None") onAction("applyAllTransitions", transitionName + "|" + transitionDuration.toLong()) },
+                            onCancel = {
+                                val from = selectedTransitionFrom
+                                val to = selectedTransitionTo
+                                if (from != null && to != null) onAction(if (transitionOriginalName == "None") "removeJunctionTransition" else "setJunctionTransition", from + "|" + to + "|" + transitionOriginalName + "|" + transitionOriginalDuration.toLong())
+                                activeTool = null
+                            },
+                            onConfirm = { activeTool = null }
+                        )
+                    } else {
                     ToolPanel(
                         title = toolName,
                         textValue = textValue,
@@ -494,6 +528,7 @@ fun EditorScreen(
                             activeTool = null
                         }
                     )
+                    }
                 }
             }
         }

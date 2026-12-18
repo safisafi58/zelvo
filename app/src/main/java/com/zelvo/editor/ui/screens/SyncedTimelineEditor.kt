@@ -260,53 +260,75 @@ private object TimelineThumbCache {
 
 @Composable
 private fun TrimGestureHandle(
-    modifier: Modifier,
-    clip: TimelineClip,
-    isLeft: Boolean,
-    pixelsPerSecond: Float,
-    onTrim: (String, Boolean, Long, Int) -> Unit,
-    onSeek: (Long, Boolean) -> Unit
+    modifier: Modifier, clip: TimelineClip, isLeft: Boolean, pixelsPerSecond: Float,
+    onTrim: (String, Boolean, Long, Int) -> Unit, onSeek: (Long, Boolean) -> Unit
 ) {
+    val haptics = LocalHapticFeedback.current
+    var active by remember(clip.id, isLeft) { mutableStateOf(false) }
+    var totalDeltaMs by remember(clip.id, isLeft) { mutableLongStateOf(0L) }
+    val scale by animateFloatAsState(if (active) 1.1f else 1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium), label = "trimHandleScale")
+    val edgeTime = if (isLeft) clip.startMs else clip.endOnTimelineMs
+    val newDuration = (clip.durationMs - if (isLeft) totalDeltaMs else -totalDeltaMs).coerceAtLeast(0L)
     Box(
-        modifier.width(44.dp).fillMaxHeight()
-            .pointerInput(clip.id, isLeft, pixelsPerSecond) {
-                var totalDeltaMs = 0L
-                detectDragGestures(
-                    onDragStart = {
-                        totalDeltaMs = 0L
-                        onTrim(clip.id, isLeft, 0L, 0)
-                        onSeek(if (isLeft) clip.startMs else clip.endOnTimelineMs, false)
-                    },
-                    onDragEnd = {
-                        onTrim(clip.id, isLeft, 0L, 2)
-                        onSeek((if (isLeft) clip.startMs else clip.endOnTimelineMs) + totalDeltaMs, true)
-                    },
-                    onDragCancel = { onTrim(clip.id, isLeft, 0L, 2) },
-                    onDrag = { change, amount ->
-                        change.consume()
-                        val deltaMs = (amount.x / (pixelsPerSecond / 1000f)).toLong()
-                        if (deltaMs != 0L) {
-                            totalDeltaMs += deltaMs
-                            onTrim(clip.id, isLeft, deltaMs, 1)
-                            onSeek(((if (isLeft) clip.startMs else clip.endOnTimelineMs) + totalDeltaMs).coerceAtLeast(0L), false)
+        modifier.width(44.dp).fillMaxHeight().pointerInput(clip.id, isLeft, pixelsPerSecond) {
+            var lastHaptic = 0L
+            detectDragGestures(
+                onDragStart = {
+                    totalDeltaMs = 0L
+                    active = true
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onTrim(clip.id, isLeft, 0L, 0)
+                    onSeek(edgeTime, false)
+                },
+                onDragEnd = {
+                    onTrim(clip.id, isLeft, 0L, 2)
+                    onSeek((edgeTime + totalDeltaMs).coerceAtLeast(0L), true)
+                    active = false
+                },
+                onDragCancel = { onTrim(clip.id, isLeft, 0L, 2); active = false },
+                onDrag = { change, amount ->
+                    change.consume()
+                    val deltaMs = (amount.x / (pixelsPerSecond / 1000f)).roundToInt().toLong()
+                    if (deltaMs != 0L) {
+                        totalDeltaMs += deltaMs
+                        onTrim(clip.id, isLeft, deltaMs, 1)
+                        onSeek((edgeTime + totalDeltaMs).coerceAtLeast(0L), false)
+                        if (kotlin.math.abs(totalDeltaMs - lastHaptic) >= 100L) {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            lastHaptic = totalDeltaMs
                         }
                     }
-                )
-            },
+                }
+            )
+        },
         contentAlignment = if (isLeft) Alignment.CenterStart else Alignment.CenterEnd
     ) {
         Box(
-            Modifier.padding(horizontal = 3.dp).width(14.dp).fillMaxHeight(.94f)
-                .shadow(5.dp, RoundedCornerShape(8.dp)).background(Accent, RoundedCornerShape(8.dp)),
+            Modifier.graphicsLayer { scaleX = scale; scaleY = scale }
+                .padding(horizontal = 3.dp).width(14.dp).fillMaxHeight(.94f)
+                .shadow(if (active) 9.dp else 3.dp, RoundedCornerShape(8.dp))
+                .background(Accent, RoundedCornerShape(8.dp)),
             contentAlignment = Alignment.Center
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 repeat(3) { Box(Modifier.width(2.dp).height(5.dp).background(Color.White, RoundedCornerShape(2.dp))) }
             }
         }
+        if (active) {
+            Box(Modifier.align(if (isLeft) Alignment.TopStart else Alignment.TopEnd).offset(y = (-28).dp)
+                .background(Color(0xE91B1B20), RoundedCornerShape(8.dp))
+                .border(1.dp, Color.White.copy(alpha = .12f), RoundedCornerShape(8.dp))
+                .padding(horizontal = 8.dp, vertical = 4.dp)) {
+                ZelvoText(formatTrimTime((edgeTime + totalDeltaMs).coerceAtLeast(0L)) + "  ·  " + String.format("%.1fs", newDuration / 1000f), Color.White, 9, FontWeight.SemiBold)
+            }
+        }
     }
 }
 
+private fun formatTrimTime(ms: Long): String {
+    val safe = ms.coerceAtLeast(0L)
+    return "%02d:%02d.%d".format(safe / 60000L, (safe / 1000L) % 60L, (safe % 1000L) / 100L)
+}
 @Composable
 private fun TimelineVideoThumbnail(uri: String, timeUs: Long, isPhoto: Boolean, modifier: Modifier, context: Context) {
     val bitmap by produceState<Bitmap?>(null, uri, timeUs, isPhoto) {

@@ -70,6 +70,13 @@ data class TimelineClip(
     val endOnTimelineMs: Long get() = startMs + durationMs
 }
 
+data class ClipTransition(
+    val fromClipId: String,
+    val toClipId: String,
+    val name: String = "None",
+    val durationMs: Long = 500L
+)
+
 data class EditorProject(
     val id: String = UUID.randomUUID().toString(),
     val name: String = "Untitled project",
@@ -87,6 +94,7 @@ data class EditorProject(
     val canvasOffsetX: Float = 0f,
     val canvasOffsetY: Float = 0f,
     val clips: List<TimelineClip> = emptyList(),
+    val transitions: List<ClipTransition> = emptyList(),
     val playheadMs: Long = 0L
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
@@ -97,6 +105,7 @@ data class EditorProject(
         put("backgroundImageUri", backgroundImageUri); put("blurIntensity", blurIntensity.toDouble())
         put("canvasZoom", canvasZoom.toDouble()); put("canvasOffsetX", canvasOffsetX.toDouble())
         put("canvasOffsetY", canvasOffsetY.toDouble()); put("playheadMs", playheadMs)
+        put("transitions", JSONArray().also { array -> transitions.forEach { t -> array.put(JSONObject().apply { put("fromClipId", t.fromClipId); put("toClipId", t.toClipId); put("name", t.name); put("durationMs", t.durationMs) }) } })
         put("clips", JSONArray().also { array ->
             clips.forEach { clip ->
                 array.put(JSONObject().apply {
@@ -140,6 +149,8 @@ data class EditorProject(
                     )
                 }.getOrNull()
             }
+            val transitionsJson = json.optJSONArray("transitions") ?: JSONArray()
+            val transitions = (0 until transitionsJson.length()).mapNotNull { i -> transitionsJson.optJSONObject(i)?.let { t -> ClipTransition(t.optString("fromClipId"), t.optString("toClipId"), t.optString("name", "None"), t.optLong("durationMs", 500L)) } }
             return EditorProject(
                 id = json.optString("id", UUID.randomUUID().toString()),
                 name = json.optString("name", "Untitled project"),
@@ -155,7 +166,7 @@ data class EditorProject(
                 canvasZoom = json.optDouble("canvasZoom", 1.0).toFloat(),
                 canvasOffsetX = json.optDouble("canvasOffsetX").toFloat(),
                 canvasOffsetY = json.optDouble("canvasOffsetY").toFloat(),
-                clips = clips, playheadMs = json.optLong("playheadMs")
+                clips = clips, transitions = transitions, playheadMs = json.optLong("playheadMs")
             )
         }
     }

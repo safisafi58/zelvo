@@ -12,6 +12,11 @@ import android.provider.MediaStore
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -198,7 +203,11 @@ fun EditorScreen(
                 onAdd = onImportMedia
             )
             Spacer(Modifier.weight(1f))
-            if (activeTool == null) {
+            AnimatedVisibility(
+                visible = activeTool == null,
+                enter = slideInVertically { it } + fadeIn(),
+                exit = slideOutVertically { it } + fadeOut()
+            ) {
                 Row(
                     Modifier.fillMaxWidth().background(Surface).horizontalScroll(rememberScrollState())
                         .padding(horizontal = 6.dp, vertical = 5.dp),
@@ -214,26 +223,28 @@ fun EditorScreen(
                                     recordingFile?.let { onAction("audioUri", Uri.fromFile(it).toString()) }
                                     recordingFile = null
                                 } else micPermission.launch(android.Manifest.permission.RECORD_AUDIO)
-                            } else if (tool.title == "Export") exportSheet = true
-                            else activeTool = tool.title
+                            } else activeTool = tool.title
                         }
                     }
                 }
-            } else {
-                ToolPanel(
-                    title = activeTool!!,
-                    textValue = textValue,
-                    onTextChange = { textValue = it },
-                    onCancel = { activeTool = null },
-                    onApply = { action, value ->
-                        when (action) {
-                            "importMedia" -> onImportMedia()
-                            "importAudio" -> onImportAudio()
-                            else -> onAction(action, value)
+            }
+            AnimatedVisibility(
+                visible = activeTool != null,
+                enter = slideInVertically { it } + fadeIn(),
+                exit = slideOutVertically { it } + fadeOut()
+            ) {
+                activeTool?.let { toolName ->
+                    ToolPanel(
+                        title = toolName,
+                        textValue = textValue,
+                        onTextChange = { textValue = it },
+                        onCancel = { activeTool = null },
+                        onApply = { action, value ->
+                            onAction(action, value)
+                            activeTool = null
                         }
-                        activeTool = null
-                    }
-                )
+                    )
+                }
             }
         }
 
@@ -476,7 +487,7 @@ private fun ToolPanel(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             ZelvoText(title, TextPrimary, 16, FontWeight.Bold)
             Spacer(Modifier.weight(1f))
-            RoundIconButton("delete", onCancel, TextMuted, Modifier.size(30.dp))
+            RoundIconButton("close", onCancel, TextMuted, Modifier.size(30.dp))
         }
         Spacer(Modifier.height(12.dp))
         when (title) {
@@ -541,9 +552,9 @@ private fun ToolPanel(
         }
         Spacer(Modifier.height(13.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            RoundIconButton("delete", onCancel, TextMuted)
+            RoundIconButton("close", onCancel, TextMuted)
             Spacer(Modifier.weight(1f))
-            ZelvoAction("Apply", Modifier.width(116.dp)) {
+            RoundIconButton("check", {
                 val value = when(title) {
                     "Speed","Volume","Adjust" -> amount.toString()
                     "Canvas","Filter","Transition","Sticker" -> choice
@@ -555,11 +566,10 @@ private fun ToolPanel(
                     "Filter" -> "filter"
                     "Adjust" -> "brightness"
                     "Sticker" -> "sticker"
-                    "Filter" -> "filter"
                     else -> action
                 }
                 onApply(mapped, value)
-            }
+            }, Accent)
         }
     }
 }

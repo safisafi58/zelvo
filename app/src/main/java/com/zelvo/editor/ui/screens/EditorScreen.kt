@@ -7,6 +7,7 @@ import android.media.MediaRecorder
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -52,6 +53,21 @@ fun EditorScreen(
     var recorder by remember { mutableStateOf<MediaRecorder?>(null) }
     var recordingFile by remember { mutableStateOf<File?>(null) }
     var recording by remember { mutableStateOf(false) }
+    fun exportSelectedClip() {
+        val clip = state.project.clips.firstOrNull { it.id == state.selectedClipId && it.kind == TrackKind.VIDEO }
+            ?: state.project.clips.firstOrNull { it.kind == TrackKind.VIDEO }
+        if (clip == null) {
+            Toast.makeText(context, "Import a video before exporting.", Toast.LENGTH_SHORT).show()
+        } else {
+            MediaEngine.exportClip(context, clip.uri,
+                onComplete = { file -> saveExportToGallery(context, file) },
+                onFailure = { error -> Toast.makeText(context, error.message ?: "Export failed", Toast.LENGTH_LONG).show() })
+        }
+    }
+    val storagePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) exportSelectedClip()
+        else Toast.makeText(context, "Storage permission is required to save exports on this Android version.", Toast.LENGTH_LONG).show()
+    }
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) {
             val file = File(context.cacheDir, "voiceover-${System.currentTimeMillis()}.m4a")
@@ -98,11 +114,11 @@ fun EditorScreen(
             ZelvoText("Save", Accent, 13, FontWeight.Bold, Modifier.clickable { onAction("save", null) })
             Spacer(Modifier.width(12.dp))
             ZelvoText("Export", Accent, 13, FontWeight.Bold, Modifier.clickable {
-                val clip = state.project.clips.firstOrNull { it.id == state.selectedClipId && it.kind == TrackKind.VIDEO }
-                    ?: state.project.clips.firstOrNull { it.kind == TrackKind.VIDEO }
-                if (clip != null) MediaEngine.exportClip(context, clip.uri,
-                    onComplete = { file -> saveExportToGallery(context, file) },
-                    onFailure = { })
+                if (Build.VERSION.SDK_INT <= 28) {
+                    storagePermission.launch(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                } else {
+                    exportSelectedClip()
+                }
             })
         }
         Spacer(Modifier.height(12.dp))

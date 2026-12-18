@@ -27,7 +27,7 @@ import com.zelvo.editor.ui.components.ZelvoText
 import com.zelvo.editor.ui.components.ZelvoIcon
 import com.zelvo.editor.ui.theme.*
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.flow.snapshotFlow
+import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.collect
 import kotlin.math.roundToInt
 

@@ -59,7 +59,7 @@ import com.zelvo.editor.ui.viewmodel.EditorUiState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.withFrameNanos
-import androidx.media3.common.SeekParameters
+import androidx.media3.exoplayer.SeekParameters
 import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.roundToInt
